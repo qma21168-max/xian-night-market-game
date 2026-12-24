@@ -54,7 +54,7 @@ var STALLS=["回民街口","洒金桥","永兴坊","小南门","钟楼","城墙�
 document.getElementById('app').style.backgroundImage='url('+BG+')';
 var S=JSON.parse(localStorage.getItem('xian2')||'{"unlocked":1,"stars":{},"rank":[],"skin":1,"daily":""}');
 function save(){localStorage.setItem('xian2',JSON.stringify(S))}
-var level=1,tiles=[],tray=[],score=0,combo=0,lastClear=0,totalSets=0,doneSets=0,orders=[],history=[],unlockedSlots=5,revived=false,warned=false,voiceOn=true,playing=null,clearCount=0,dailyMode=false,seed=1;
+var level=1,tiles=[],tray=[],score=0,combo=0,lastClear=0,totalSets=0,doneSets=0,orders=[],undoStack=[],unlockedSlots=5,revived=false,warned=false,voiceOn=true,playing=null,clearCount=0,dailyMode=false,seed=1;
 function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}
 function say(k){if(!voiceOn||playing)return;var a=new Audio(VOICE[k]);playing=a;a.onended=function(){playing=null};a.play().catch(function(){playing=null})}
 function toggleVoice(){voiceOn=!voiceOn;document.getElementById('vbtn').textContent=voiceOn?'语音开':'语音关'}
@@ -66,7 +66,7 @@ function start(l,daily){
  for(var i=0;i<cfg.sets;i++){var f=types[i%types.length][0];pool.push(f,f,f)}
  // shuffle pool
  for(var i=pool.length-1;i>0;i--){var j=Math.floor(rnd()*(i+1));var t=pool[i];pool[i]=pool[j];pool[j]=t}
- totalSets=cfg.sets;doneSets=0;tray=[];score=0;combo=0;history=[];unlockedSlots=5;revived=false;warned=false;clearCount=0;
+ totalSets=cfg.sets;doneSets=0;tray=[];score=0;combo=0;undoStack=[];unlockedSlots=5;revived=false;warned=false;clearCount=0;
  orders=types.slice(0,3).map(function(f){return{k:f[0],need:3,got:0}});
  var board=document.getElementById('board'),W=board.clientWidth||440,H=430;
  tiles=pool.map(function(k,i){return{k:k,x:6+rnd()*(W-92),y:6+rnd()*(H-92),r:(rnd()*24-12),z:i,gone:false}});
@@ -95,7 +95,7 @@ function render(){
 }
 function pick(i){var t=tiles[i];if(t.gone||covered(t)){bubble('被压住咧，先拿上面的！');return}
  if(tray.length>=unlockedSlots){bubble('箱子满咧！点右边格子看视频解锁');return}
- history.push({i:i,tray:tray.slice(),score:score,done:doneSets});
+ undoStack.push({i:i,tray:tray.slice(),score:score,done:doneSets});
  t.gone=true;tray.push(t.k);score+=10;
  var c=tray.filter(function(k){return k==t.k}).length;
  if(c>=3){tray=tray.filter(function(k){return k!=t.k});doneSets++;clearCount++;
@@ -110,7 +110,7 @@ function pick(i){var t=tiles[i];if(t.gone||covered(t)){bubble('被压住咧，�
  if(tray.length>=unlockedSlots&&unlockedSlots>=7)return lose();
 }
 function bubble(t){document.getElementById('bubble').textContent=t}
-function undo(){var h=history.pop();if(!h)return;tiles[h.i].gone=false;tray=h.tray;score=h.score;doneSets=h.done;render()}
+function undo(){var h=undoStack.pop();if(!h)return;tiles[h.i].gone=false;tray=h.tray;score=h.score;doneSets=h.done;render()}
 function shuffle(){var alive=tiles.filter(function(t){return !t.gone});var pos=alive.map(function(t){return{x:t.x,y:t.y,z:t.z}});
  for(var i=pos.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=pos[i];pos[i]=pos[j];pos[j]=t}
  alive.forEach(function(t,i){t.x=pos[i].x;t.y=pos[i].y;t.z=pos[i].z});render();bubble('翻摊咧！')}
