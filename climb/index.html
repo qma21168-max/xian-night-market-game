@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>登峰 · 奥太娜 5210m</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b1c2c; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  #game { position:fixed; inset:0; }
+  canvas { display:block; }
+
+  .hud { position:fixed; z-index:10; user-select:none; -webkit-user-select:none; }
+  /* 左上海拔牌 */
+  #altCard { top:14px; left:14px; background:rgba(10,26,40,.72); border-radius:14px; padding:10px 16px 9px; color:#fff; min-width:172px; backdrop-filter:blur(3px); }
+  #altCard .name { color:#f5c86b; font-size:19px; font-weight:700; letter-spacing:1px; }
+  #altCard .peak { float:right; font-size:16px; color:#eaf2f8; margin-top:2px; }
+  #altCard .remain { clear:both; font-size:14px; color:#cfe0ee; margin-top:3px; }
+  #altCard .barWrap { margin-top:7px; height:5px; background:rgba(255,255,255,.18); border-radius:3px; overflow:hidden; }
+  #altBar { height:100%; width:0%; background:linear-gradient(90deg,#ffb347,#ff7847); border-radius:3px; transition:width .2s; }
+  /* 顶部横幅 */
+  #banner { top:64px; left:50%; transform:translateX(-50%); background:#ffe1a8; color:#20303e; font-size:17px; font-weight:600; padding:12px 26px; border-radius:12px; display:none; box-shadow:0 4px 18px rgba(0,0,0,.25); white-space:nowrap; }
+  #toast { top:118px; left:50%; transform:translateX(-50%); background:rgba(10,26,40,.78); color:#fff; font-size:14px; padding:8px 18px; border-radius:10px; display:none; white-space:nowrap; }
+  /* 右侧按钮 */
+  #sideBtns { right:14px; top:24%; display:flex; flex-direction:column; gap:10px; }
+  @media (max-height:500px){
+    .sbtn { font-size:15px; padding:8px 14px; min-width:84px; }
+    #sideBtns { top:19%; gap:8px; }
+    #btnRecenter { bottom:186px; padding:8px 18px; font-size:15px; }
+  }
+  .sbtn { background:rgba(13,32,48,.66); color:#fff; border:1.5px solid rgba(255,255,255,.25); border-radius:12px; font-size:16px; padding:11px 18px; text-align:center; min-width:96px; backdrop-filter:blur(3px); }
+  .sbtn:active { background:rgba(50,90,120,.8); }
+  .sbtn.on { background:rgba(255,140,60,.75); border-color:rgba(255,255,255,.5); }
+  /* 回正 */
+  #btnRecenter { left:26px; bottom:196px; background:rgba(13,32,48,.6); color:#fff; border:1.5px solid rgba(255,255,255,.22); border-radius:12px; font-size:16px; padding:11px 22px; }
+  #btnRecenter:active { background:rgba(50,90,120,.8); }
+  /* 摇杆 */
+  #joyBase { left:30px; bottom:34px; width:148px; height:148px; border-radius:50%; background:rgba(20,40,58,.35); border:1.5px solid rgba(255,255,255,.35); }
+  #joyKnob { position:absolute; left:50%; top:50%; width:74px; height:74px; border-radius:50%; background:rgba(255,255,255,.88); transform:translate(-50%,-50%); box-shadow:0 2px 10px rgba(0,0,0,.3); }
+  /* 加速 */
+  #btnBoost { right:26px; bottom:30px; width:88px; height:88px; border-radius:50%; background:rgba(13,32,48,.66); border:1.5px solid rgba(255,255,255,.3); color:#fff; font-size:19px; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(3px); }
+  #btnBoost.on { background:rgba(255,140,60,.8); }
+  /* 开始遮罩 */
+  #startMask { position:fixed; inset:0; z-index:30; background:linear-gradient(180deg,rgba(8,20,32,.25),rgba(8,20,32,.55)); display:flex; flex-direction:column; align-items:center; justify-content:center; color:#fff; }
+  #startMask h1 { font-size:30px; letter-spacing:3px; text-shadow:0 2px 12px rgba(0,0,0,.5); }
+  #startMask p { margin-top:10px; font-size:15px; color:#dcebf5; text-shadow:0 1px 8px rgba(0,0,0,.5); }
+  #startBtn { margin-top:26px; background:#ff8c3a; color:#fff; border:none; font-size:19px; font-weight:700; padding:14px 52px; border-radius:999px; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .photoMode .hud { display:none !important; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div class="hud" id="altCard">
+  <span class="name">奥太娜</span><span class="peak">5210 m</span>
+  <div class="remain">海拔 <span id="curAlt">4500</span> m · 剩余 <span id="remain">710</span> m</div>
+  <div class="barWrap"><div id="altBar"></div></div>
+</div>
+<div class="hud" id="banner">已到峰顶 · 再来一次</div>
+<div class="hud" id="toast"></div>
+<div class="hud" id="sideBtns">
+  <div class="sbtn" id="btnPhoto">拍照</div>
+  <div class="sbtn" id="btnFPV">第一人称</div>
+  <div class="sbtn" id="btnBase">大本营</div>
+</div>
+<div class="hud" id="btnRecenter">回正</div>
+<div class="hud" id="joyBase"><div id="joyKnob"></div></div>
+<div class="hud" id="btnBoost">加速</div>
+
+<div id="startMask">
+  <h1>登 峰</h1>
+  <p>奥太娜 · 海拔 5210 米 · 从大本营爬到峰顶</p>
+  <p style="font-size:13px;color:#b9cfdf">左下摇杆走路 · 按住加速跑 · 拖动屏幕转视角</p>
+  <button id="startBtn">开始攀登</button>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+(function(){
+"use strict";
+// ---------- 基础 ----------
+var BASE_ALT = 4500, PEAK_ALT = 5210, PEAK_H = 90;
+var container = document.getElementById('game');
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5d9);
+scene.fog = new THREE.Fog(0xa8c6de, 180, 900);
+var camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 3000);
+var renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+var hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5a7086, 0.62);
+scene.add(hemi);
+var sun = new THREE.DirectionalLight(0xffe3b3, 1.15);
+sun.position.set(180, 260, 120);
+sun.castShadow = true;
+sun.shadow.camera.left=-160; sun.shadow.camera.right=160;
+sun.shadow.camera.top=160; sun.shadow.camera.bottom=-160;
+sun.shadow.mapSize.set(2048,2048);
+scene.add(sun);
+scene.add(sun.target);
+
+// ---------- 地形高度函数 ----------
+function noise(x,z){ return Math.sin(x*0.11+z*0.07)*Math.cos(z*0.13-x*0.05)*2.2 + Math.sin(x*0.021)*Math.cos(z*0.017)*6.0; }
+function terrainH(x,z){
+  var r = Math.sqrt(x*x+z*z);
+  var peak = PEAK_H * Math.exp(-(r*r)/(2*46*46));
+  var base = 6 + noise(x,z) * Math.min(1, r/120);
+  var skirt = Math.max(0, (r-150)/60) * -14; // 边缘下沉成山脚
+  return peak + base + skirt;
+}
+
+// ---------- 主峰地形 ----------
+var SIZE=460, SEG=150;
+var tg = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+tg.rotateX(-Math.PI/2);
+var pos = tg.attributes.position;
+var colors = new Float32Array(pos.count*3);
+var cSnow = new THREE.Color(0xdcebf7), cSnowShade = new THREE.Color(0xb9d2e8),
+    cRock = new THREE.Color(0x5d6672), cRockDark = new THREE.Color(0x3f4750);
+for (var i=0;i<pos.count;i++){
+  var x=pos.getX(i), z=pos.getZ(i);
+  var h=terrainH(x,z);
+  pos.setY(i,h);
+  // 坡度估算
+  var s = Math.abs(terrainH(x+2,z)-h)+Math.abs(terrainH(x,z+2)-h);
+  var n = Math.sin(x*0.9+z*1.7)*0.5+Math.sin(x*0.23-z*0.31)*0.5;
+  var c;
+  if (s>2.6) c = cRockDark.clone().lerp(cRock, Math.random()*0.5);
+  else if (s>1.5) c = cRock.clone().lerp(cSnowShade, 0.35+Math.random()*0.2);
+  else c = cSnowShade.clone().lerp(cSnow, 0.55+Math.random()*0.4+n*0.12);
+  colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
+}
+tg.setAttribute('color', new THREE.BufferAttribute(colors,3));
+tg.computeVertexNormals();
+var terrain = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({vertexColors:true}));
+terrain.receiveShadow = true;
+scene.add(terrain);
+
+// ---------- 远山 ----------
+function farPeak(x,z,h,r,col){
+  var g = new THREE.ConeGeometry(r,h,7);
+  var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({color:col}));
+  m.position.set(x,h/2-18,z);
+  m.rotation.y = Math.random()*3;
+  scene.add(m);
+  var cap = new THREE.Mesh(new THREE.ConeGeometry(r*0.42,h*0.38,7), new THREE.MeshLambertMaterial({color:0xf6fafd}));
+  cap.position.set(x, h*0.81-18, z);
+  cap.rotation.y = m.rotation.y;
+  scene.add(cap);
+}
+var farCols=[0x8fa9c2,0x7d99b8,0x9db4cc,0x86a3c0];
+for (var k=0;k<14;k++){
+  var ang = (k/14)*Math.PI*2 + Math.random()*0.3;
+  var dist = 620+Math.random()*260;
+  farPeak(Math.cos(ang)*dist, Math.sin(ang)*dist, 190+Math.random()*170, 190+Math.random()*130, farCols[k%4]);
+}
+// ---------- 云海 ----------
+var cloudMat = new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:0.55});
+for (var c2=0;c2<26;c2++){
+  var cg = new THREE.SphereGeometry(28+Math.random()*36, 10, 8);
+  var cm = new THREE.Mesh(cg, cloudMat);
+  var a2=Math.random()*Math.PI*2, d2=200+Math.random()*220;
+  cm.position.set(Math.cos(a2)*d2, 26+Math.random()*16, Math.sin(a2)*d2);
+  cm.scale.y = 0.32;
+  scene.add(cm);
+}
+// ---------- 岩石 ----------
+var rockMat = new THREE.MeshLambertMaterial({color:0x59636e});
+var rockMat2 = new THREE.MeshLambertMaterial({color:0x454e58});
+for (var r2=0;r2<90;r2++){
+  var ra=Math.random()*Math.PI*2, rd=14+Math.random()*170;
+  var rx=Math.cos(ra)*rd, rz=Math.sin(ra)*rd;
+  var rk=new THREE.Mesh(new THREE.DodecahedronGeometry(0.8+Math.random()*2.2,0), Math.random()>0.5?rockMat:rockMat2);
+  rk.position.set(rx, terrainH(rx,rz)+0.3, rz);
+  rk.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+  rk.castShadow=true;
+  scene.add(rk);
+}
+// ---------- 大本营（帐篷） ----------
+var camp = new THREE.Group();
+function tent(x,z,ry,col){
+  var t=new THREE.Group();
+  var body=new THREE.Mesh(new THREE.ConeGeometry(2.6,2.6,4), new THREE.MeshLambertMaterial({color:col}));
+  body.position.y=1.3; body.rotation.y=Math.PI/4; body.castShadow=true;
+  t.add(body);
+  t.position.set(x, terrainH(x,z), z); t.rotation.y=ry;
+  camp.add(t);
+}
+tent(-6,-196,0.4,0xff7a2f); tent(3,-201,2.4,0x2f7aff); tent(-13,-203,1.2,0xffb02f);
+scene.add(camp);
+var CAMP_POS = new THREE.Vector3(0,0,-188);
+
+// ---------- 峰顶红旗 ----------
+var summit = new THREE.Group();
+var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,6.4,8), new THREE.MeshLambertMaterial({color:0x333a42}));
+pole.position.y=3.2; pole.castShadow=true;
+summit.add(pole);
+var flagGeo = new THREE.PlaneGeometry(2.6,1.6,10,4);
+var flag = new THREE.Mesh(flagGeo, new THREE.MeshBasicMaterial({color:0xe8322a, side:THREE.DoubleSide}));
+flag.position.set(1.36,5.4,0);
+summit.add(flag);
+summit.position.set(0, terrainH(0,0), 0);
+scene.add(summit);
+
+// ---------- 登山者 ----------
+var climber = new THREE.Group();
+function box(w,h,d,col,x,y,z){
+  var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color:col}));
+  m.position.set(x,y,z); m.castShadow=true;
+  return m;
+}
+var bodyG = new THREE.Group();
+var torso = box(0.78,1.0,0.46, 0xf06423, 0,1.45,0); bodyG.add(torso);
+var head = box(0.42,0.42,0.42, 0xe8b48c, 0,2.2,0); bodyG.add(head);
+var helmet = box(0.5,0.2,0.5, 0xff7a1a, 0,2.44,0); bodyG.add(helmet);
+var pack = box(0.6,0.85,0.3, 0x4a5560, 0,1.5,0.4); bodyG.add(pack);
+var rope = new THREE.Mesh(new THREE.TorusGeometry(0.24,0.06,6,14), new THREE.MeshLambertMaterial({color:0xffd23e}));
+rope.position.set(0,1.62,0.58); bodyG.add(rope);
+var armL = box(0.2,0.85,0.2, 0xf06423, -0.52,1.5,0); armL.geometry.translate(0,-0.3,0); armL.position.y=1.85; bodyG.add(armL);
+var armR = box(0.2,0.85,0.2, 0xf06423, 0.52,1.5,0); armR.geometry.translate(0,-0.3,0); armR.position.y=1.85; bodyG.add(armR);
+var legL = box(0.24,0.95,0.24, 0x39424e, -0.2,0.95,0); legL.geometry.translate(0,-0.45,0); legL.position.y=0.95; bodyG.add(legL);
+var legR = box(0.24,0.95,0.24, 0x39424e, 0.2,0.95,0); legR.geometry.translate(0,-0.45,0); legR.position.y=0.95; bodyG.add(legR);
+var poleL = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,1.15,6), new THREE.MeshLambertMaterial({color:0x222222}));
+poleL.position.set(-0.62,0.75,0.1); bodyG.add(poleL);
+var poleR = poleL.clone(); poleR.position.x=0.62; bodyG.add(poleR);
+climber.add(bodyG);
+scene.add(climber);
+
+// ---------- 状态 ----------
+var player = { pos: CAMP_POS.clone(), heading: Math.PI, walkPhase: 0, moving:false };
+player.pos.y = terrainH(player.pos.x, player.pos.z);
+var camYaw = Math.PI, camPitch = 0.42, fpv = false, photoMode = false;
+var joy = {active:false, dx:0, dy:0, id:null};
+var boost = false, started = false, summited = false;
+
+var curAltEl=document.getElementById('curAlt'), remainEl=document.getElementById('remain'),
+    altBarEl=document.getElementById('altBar'), bannerEl=document.getElementById('banner'),
+    toastEl=document.getElementById('toast');
+var toastTimer=null;
+function toast(msg, ms){
+  toastEl.textContent=msg; toastEl.style.display='block';
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ toastEl.style.display='none'; }, ms||2200);
+}
+function altOf(y){ return BASE_ALT + (y / PEAK_H) * (PEAK_ALT-BASE_ALT); }
+
+// ---------- 输入：摇杆 ----------
+var joyBase=document.getElementById('joyBase'), joyKnob=document.getElementById('joyKnob');
+function joyCenter(){ var r=joyBase.getBoundingClientRect(); return {x:r.left+r.width/2, y:r.top+r.height/2, rad:r.width/2}; }
+joyBase.addEventListener('touchstart', function(e){ e.preventDefault(); var t=e.changedTouches[0]; joy.id=t.identifier; joy.active=true; moveJoy(t); }, {passive:false});
+addEventListener('touchmove', function(e){
+  for (var i=0;i<e.changedTouches.length;i++){ var t=e.changedTouches[i]; if (joy.active && t.identifier===joy.id) moveJoy(t); }
+  if (look.active){ for (var j=0;j<e.changedTouches.length;j++){ var t2=e.changedTouches[j]; if (t2.identifier===look.id) moveLook(t2); } }
+}, {passive:true});
+addEventListener('touchend', function(e){
+  for (var i=0;i<e.changedTouches.length;i++){ var t=e.changedTouches[i];
+    if (t.identifier===joy.id){ joy.active=false; joy.dx=0; joy.dy=0; joyKnob.style.transform='translate(-50%,-50%)'; }
+    if (t.identifier===look.id){ look.active=false; } }
+});
+function moveJoy(t){
+  var c=joyCenter();
+  var dx=t.clientX-c.x, dy=t.clientY-c.y;
+  var len=Math.sqrt(dx*dx+dy*dy), max=c.rad-8;
+  if (len>max){ dx=dx/len*max; dy=dy/len*max; }
+  joy.dx=dx/max; joy.dy=dy/max;
+  joyKnob.style.transform='translate(calc(-50% + '+dx+'px), calc(-50% + '+dy+'px))';
+}
+// 鼠标摇杆（电脑调试）
+var mouseJoy=false;
+joyBase.addEventListener('mousedown', function(e){ mouseJoy=true; moveJoy(e); });
+addEventListener('mousemove', function(e){ if (mouseJoy) moveJoy(e); if (look.active && e.buttons===1 && look.mouse) moveLook(e); });
+addEventListener('mouseup', function(){ mouseJoy=false; joy.dx=0; joy.dy=0; joyKnob.style.transform='translate(-50%,-50%)'; look.active=false; });
+// ---------- 输入：拖动转视角 ----------
+var look={active:false,id:null,lx:0,ly:0,mouse:false};
+renderer.domElement.addEventListener('touchstart', function(e){ var t=e.changedTouches[0]; look.active=true; look.id=t.identifier; look.lx=t.clientX; look.ly=t.clientY; look.mouse=false; }, {passive:true});
+renderer.domElement.addEventListener('mousedown', function(e){ look.active=true; look.mouse=true; look.lx=e.clientX; look.ly=e.clientY; });
+function moveLook(t){
+  var dx=t.clientX-look.lx, dy=t.clientY-look.ly;
+  look.lx=t.clientX; look.ly=t.clientY;
+  camYaw -= dx*0.005;
+  camPitch += dy*0.004;
+  camPitch = Math.max(0.02, Math.min(1.15, camPitch));
+}
+// ---------- 按钮 ----------
+function bindTap(id, fn){
+  var el=document.getElementById(id);
+  el.addEventListener('touchstart', function(e){ e.preventDefault(); e.stopPropagation(); fn(el); }, {passive:false});
+  el.addEventListener('mousedown', function(e){ e.stopPropagation(); fn(el); });
+}
+bindTap('btnBoost', function(){});
+var boostEl=document.getElementById('btnBoost');
+boostEl.addEventListener('touchstart', function(e){ e.preventDefault(); boost=true; boostEl.classList.add('on'); }, {passive:false});
+boostEl.addEventListener('touchend', function(){ boost=false; boostEl.classList.remove('on'); });
+boostEl.addEventListener('mousedown', function(){ boost=true; boostEl.classList.add('on'); });
+addEventListener('mouseup', function(){ boost=false; boostEl.classList.remove('on'); });
+bindTap('btnRecenter', function(){ camYaw = player.heading; camPitch = 0.42; toast('视角已回正'); });
+bindTap('btnBase', function(){
+  player.pos.copy(CAMP_POS); player.pos.y=terrainH(CAMP_POS.x,CAMP_POS.z);
+  player.heading=Math.PI; camYaw=Math.PI; summited=false; bannerEl.style.display='none';
+  toast('回到大本营');
+});
+bindTap('btnFPV', function(el){
+  fpv=!fpv; el.classList.toggle('on', fpv);
+  bodyG.visible = !fpv;
+  toast(fpv?'第一人称':'第三人称');
+});
+bindTap('btnPhoto', function(){
+  photoMode=true; document.body.classList.add('photoMode');
+  toast('拍照模式：界面已隐藏，点屏幕恢复', 2600);
+});
+addEventListener('touchstart', function(){ if (photoMode){ photoMode=false; document.body.classList.remove('photoMode'); } }, {passive:true});
+addEventListener('mousedown', function(){ if (photoMode){ photoMode=false; document.body.classList.remove('photoMode'); } });
+bannerEl.addEventListener('click', restart);
+bannerEl.addEventListener('touchstart', function(e){ e.preventDefault(); restart(); }, {passive:false});
+function restart(){
+  player.pos.copy(CAMP_POS); player.pos.y=terrainH(CAMP_POS.x,CAMP_POS.z);
+  player.heading=Math.PI; summited=false; bannerEl.style.display='none';
+  toast('新一轮攀登，出发！');
+}
+document.getElementById('startBtn').addEventListener('click', function(){
+  document.getElementById('startMask').style.display='none';
+  started=true;
+  toast('从大本营出发，爬到峰顶红旗处', 2600);
+});
+
+// ---------- 主循环 ----------
+var clock = new THREE.Clock();
+var flagPos = flag.geometry.attributes.position;
+var flagBase = flagPos.array.slice();
+function animate(){
+  requestAnimationFrame(animate);
+  var dt = Math.min(clock.getDelta(), 0.05);
+  var t = clock.elapsedTime;
+  // 红旗飘动
+  for (var i=0;i<flagPos.count;i++){
+    var fx = flagBase[i*3];
+    flagPos.setZ(i, Math.sin(fx*2.2 + t*7)*0.13*(fx/2.6+0.25));
+  }
+  flagPos.needsUpdate = true;
+
+  if (started){
+    // 移动
+    var mag = Math.sqrt(joy.dx*joy.dx + joy.dy*joy.dy);
+    player.moving = mag > 0.18;
+    if (player.moving){
+      var moveAng = camYaw + Math.atan2(joy.dx, joy.dy);
+      var speed = (boost? 13.5 : 7.0) * Math.min(1, mag+0.25);
+      player.pos.x += Math.sin(moveAng)*speed*dt;
+      player.pos.z += Math.cos(moveAng)*speed*dt;
+      var rr = Math.sqrt(player.pos.x*player.pos.x + player.pos.z*player.pos.z);
+      if (rr>215){ player.pos.x*=215/rr; player.pos.z*=215/rr; }
+      // 朝向平滑（模型正面朝-z，朝向角=移动角+PI）
+      var target = moveAng + Math.PI;
+      var diff = ((target - player.heading + Math.PI*3) % (Math.PI*2)) - Math.PI;
+      player.heading += diff * Math.min(1, dt*10);
+      player.walkPhase += dt * (boost? 11 : 7.5);
+    }
+    var groundY = terrainH(player.pos.x, player.pos.z);
+    player.pos.y += (groundY - player.pos.y) * Math.min(1, dt*14);
+    climber.position.copy(player.pos);
+    climber.rotation.y = player.heading;
+    // 走路摆动
+    var sw = player.moving ? Math.sin(player.walkPhase)*0.55 : 0;
+    legL.rotation.x = sw; legR.rotation.x = -sw;
+    armL.rotation.x = -sw*0.8; armR.rotation.x = sw*0.8;
+    bodyG.position.y = player.moving ? Math.abs(Math.sin(player.walkPhase))*0.09 : 0;
+    bodyG.rotation.x = player.moving ? 0.14 : 0.03;
+    // 相机
+    if (fpv){
+      var eye = new THREE.Vector3(player.pos.x, player.pos.y+2.25, player.pos.z);
+      camera.position.copy(eye);
+      var lookDir = new THREE.Vector3(Math.sin(camYaw+Math.PI), -0.12, Math.cos(camYaw+Math.PI));
+      camera.lookAt(eye.clone().add(lookDir));
+    } else {
+      var dist=9.2, ch=player.pos.y + Math.sin(camPitch)*dist + 1.6;
+      var cx=player.pos.x + Math.sin(camYaw)*Math.cos(camPitch)*dist;
+      var cz=player.pos.z + Math.cos(camYaw)*Math.cos(camPitch)*dist;
+      var camGround = terrainH(cx,cz)+1.4;
+      camera.position.set(cx, Math.max(ch, camGround), cz);
+      camera.lookAt(player.pos.x, player.pos.y+1.7, player.pos.z);
+    }
+    sun.position.set(player.pos.x+180, 260, player.pos.z+120);
+    sun.target.position.copy(player.pos);
+    // HUD
+    var alt = Math.max(BASE_ALT, Math.min(PEAK_ALT, altOf(player.pos.y)));
+    var remain = Math.max(0, Math.round(PEAK_ALT - alt));
+    curAltEl.textContent = Math.round(alt);
+    remainEl.textContent = remain;
+    altBarEl.style.width = Math.max(0, Math.min(100, (alt-BASE_ALT)/(PEAK_ALT-BASE_ALT)*100)) + '%';
+    // 登顶判定
+    var dTop = Math.sqrt(player.pos.x*player.pos.x + player.pos.z*player.pos.z);
+    if (!summited && dTop < 5.5 && player.pos.y > PEAK_H-4){
+      summited = true;
+      bannerEl.style.display='block';
+    }
+  } else {
+    // 开始前固定镜头：站在大本营小人身后，望着主峰
+    camera.position.set(player.pos.x + Math.sin(camYaw)*10.5, player.pos.y + 4.6, player.pos.z + Math.cos(camYaw)*10.5);
+    camera.lookAt(player.pos.x, player.pos.y + 1.8, player.pos.z + 30);
+    climber.position.copy(player.pos);
+    climber.rotation.y = player.heading;
+  }
+  renderer.render(scene, camera);
+}
+animate();
+// 调试钩子（仅 ?debug 时暴露，正常游玩无影响）
+if (location.search.indexOf('debug')>=0){ window.__game = { player:player, terrainH:terrainH, bannerEl:bannerEl }; }
+addEventListener('resize', function(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+})();
+</script>
+</body>
+</html>
