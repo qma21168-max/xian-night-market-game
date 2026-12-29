@@ -237,7 +237,7 @@ function skyAt(meters){
 }
 
 /* ================= 游戏状态 ================= */
-const GRAV = 0.30, JUMP = -11.6, SPRING_V = -20.5, SHOE_V = -14.6;
+const GRAV = 0.30, JUMP = -12.6, SPRING_V = -21.5, SHOE_V = -15.4;
 let mode = "home"; // home | play | over
 let P = null;        // 玩家
 let plats = [], coinsArr = [], items = [], monsters = [], stars = [], bgClouds = [], starField = [];
@@ -264,14 +264,25 @@ function newRun(){
 
 function genPlatform(){
   const meters = Math.max(0, -genY / 10);
-  const gap = Math.min(62 + meters * 0.028, 104);
-  genY -= rand(gap * 0.82, gap * 1.18);
-  const w = Math.max(52, 68 - meters * 0.004);
-  const x = rand(4, Math.max(5, W - w - 4));
+  const gap = Math.min(54 + meters * 0.02, 94);
+  genY -= rand(gap * 0.85, gap * 1.12);
+  const w = Math.max(64, 80 - meters * 0.004);
+  /* 水平连续性：新平台中心与上一块的水平距离受限，随高度放宽 */
+  const prev = plats[plats.length - 1];
+  const prevCx = prev ? prev.x + prev.w / 2 : W / 2;
+  const maxDx = Math.min(140 + meters * 0.22, W * 0.62);
+  const cxMin = Math.max(w / 2 + 4, prevCx - maxDx), cxMax = Math.min(W - w / 2 - 4, prevCx + maxDx);
+  const cx = cxMin >= cxMax ? prevCx : rand(cxMin, cxMax);
+  const x = cx - w / 2;
   const d = Math.min(meters / 1600, 1); // 难度 0..1
   const roll = Math.random();
   let type = "normal";
-  if (roll < 0.10 + d * 0.10) type = "move";
+  if (meters < 120){ type = "normal"; }
+  else if (meters < 300){
+    if (roll < 0.10 + d * 0.10) type = "move";
+    else if (roll < 0.17 + d * 0.13) type = "cloud";
+  }
+  else if (roll < 0.10 + d * 0.10) type = "move";
   else if (roll < 0.20 + d * 0.16) type = "break";
   else if (roll < 0.27 + d * 0.13) type = "cloud";
   const p = { x: x, y: genY, w: w, h: 13, type: type, spring: false, vx: 0, broken: false, gone: false, seed: rand(0, 6.28) };
@@ -309,7 +320,7 @@ cv.addEventListener("touchmove", e => {
     if (t.identifier === touchId){
       const dx = t.clientX - lastTouchX;
       touchMoved += Math.abs(dx); lastTouchX = t.clientX;
-      if (P && mode === "play") P.x += dx * 1.45;
+      if (P && mode === "play") P.x += dx * 2.0;
     }
   }
   e.preventDefault();
@@ -352,10 +363,10 @@ function update(dt){
 
   /* 水平控制 */
   let targetVx = 0;
-  if (keys["ArrowLeft"] || keys["a"]) targetVx = -6.4;
-  if (keys["ArrowRight"] || keys["d"]) targetVx = 6.4;
-  if (botTargetX !== null && targetVx === 0) targetVx = Math.max(-6.4, Math.min(6.4, (botTargetX - P.x) * 0.14));
-  if (tiltOn) targetVx = Math.max(-7.5, Math.min(7.5, tiltGamma * 0.34));
+  if (keys["ArrowLeft"] || keys["a"]) targetVx = -7.4;
+  if (keys["ArrowRight"] || keys["d"]) targetVx = 7.4;
+  if (botTargetX !== null && targetVx === 0) targetVx = Math.max(-7.4, Math.min(7.4, (botTargetX - P.x) * 0.14));
+  if (tiltOn) targetVx = Math.max(-9, Math.min(9, tiltGamma * 0.5));
   P.vx += (targetVx - P.vx) * Math.min(1, 0.35 * dt);
   P.x += P.vx * dt;
   if (P.vx < -0.4) P.face = -1; else if (P.vx > 0.4) P.face = 1;
@@ -763,6 +774,10 @@ function refreshHome(){
 }
 function startGame(){
   audioInit();
+  /* iOS 倾斜权限：借开始按钮这次点击顺手申请，免得用户找不到开关 */
+  if (!tiltOn && typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function"){
+    DeviceOrientationEvent.requestPermission().then(r => { if (r === "granted"){ tiltOn = true; refreshTiltBtn(); } }).catch(() => {});
+  }
   show(null);
   $("hud").classList.remove("hidden");
   mode = "play";
