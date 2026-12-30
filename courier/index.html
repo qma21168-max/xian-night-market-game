@@ -15,7 +15,7 @@
 <canvas id="cv"></canvas>
 <script>
 "use strict";
-/* ================= 长安驿站分拣 v2 · 水墨国风 ================= */
+/* ================= 长安驿站分拣 v3 · 水墨国风 · 拟真包裹 ================= */
 const cv = document.getElementById('cv');
 const ctx = cv.getContext('2d');
 let VW = 390, VH = 844, SCALE = 1, DPR = 1;
@@ -214,12 +214,14 @@ function drawSeal(c, destId, x, y, r, opts){
   opts = opts||{};
   c.save(); c.translate(x,y); c.rotate(opts.rot||0);
   if (opts.alpha!==undefined) c.globalAlpha = opts.alpha;
+  else if (opts.stamp) c.globalAlpha = 0.92;
   const s = r*2, rad = r*0.28;
   if (opts.gray){
     c.strokeStyle = 'rgba(90,84,72,0.55)'; c.lineWidth = 2;
     rr(c,-r,-r,s,s,rad); c.stroke();
     sealIcon(c, destId, 0, 0, r*0.62, 'rgba(90,84,72,0.5)', 1.6);
   } else {
+    if (opts.stamp){ c.fillStyle = 'rgba(176,58,46,0.35)'; rr(c,-r+1.5,-r+1,s,s,rad); c.fill(); }
     c.fillStyle = opts.gold ? GOLD2 : VERM;
     rr(c,-r,-r,s,s,rad); c.fill();
     /* 印面斑驳 */
@@ -379,7 +381,7 @@ function makeParcel(cfg, seq){
     passT: cfg.passT, passMax: cfg.passT,
     urgT: kind==='urgent' ? Math.max(6, cfg.passT*0.65) : 0,
     urgMax: kind==='urgent' ? Math.max(6, cfg.passT*0.65) : 0,
-    sealRot: (Math.random()-0.5)*0.14 };
+    sealRot: (Math.random()-0.5)*0.3 };
   /* 剧情件:第3天起,seq>=5,每天至多1件 */
   if (G && !G.storyUsed && cfg.target!==Infinity && G.day>=3 && seq>=5){
     let st = null;
@@ -558,12 +560,12 @@ function update(dt){
 }
 
 /* ---------- 布局 ---------- */
-function stationPos(){ return { x:118, y:342 }; }
+function stationPos(){ return { x:112, y:330 }; }
 function binPos(i, n){
   const m = 10, gap = 8, w = (VW - m*2 - gap*(n-1))/n;
   return { x: m + i*(w+gap) + w/2, y: VH - 108, w, h: 168, top: VH - 192 };
 }
-function beltY(){ return 342; }
+function beltY(){ return 330; }
 
 /* ---------- 绘制工具 ---------- */
 function rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
@@ -603,97 +605,186 @@ function muteBtn(c, mx, my, mr){
   buttons.push({x:x-r-4,y:y-r-4,w:(r+4)*2,h:(r+4)*2, act:()=>{ save.muted=!save.muted; persist();
     if (masterGain) masterGain.gain.value = save.muted?0:1; }});
 }
-/* 墨绘包裹 */
+/* ---------- 拟真包裹造型(水墨淡彩) ---------- */
+/* 木箱:木板纹、钉点、十字捆绳(两道竖绳,戳盖中央) */
+function drawCrateBody(c, s){
+  const w = s*1.24, h = s*0.92, x0 = -w/2, y0 = -h/2;
+  c.fillStyle = '#DCC79E'; rr(c,x0,y0,w,h,5); c.fill();
+  c.fillStyle = 'rgba(122,94,52,0.12)'; rr(c,x0,y0+h*0.55,w,h*0.45,5); c.fill();
+  /* 板缝与错缝 */
+  c.strokeStyle = 'rgba(74,64,50,0.5)'; c.lineWidth = 1.6;
+  c.beginPath();
+  c.moveTo(x0+3,y0+h/3); c.lineTo(x0+w-3,y0+h/3);
+  c.moveTo(x0+3,y0+2*h/3); c.lineTo(x0+w-3,y0+2*h/3);
+  c.moveTo(x0+w*0.30,y0+2); c.lineTo(x0+w*0.30,y0+h/3-2);
+  c.moveTo(x0+w*0.68,y0+h/3+2); c.lineTo(x0+w*0.68,y0+2*h/3-2);
+  c.moveTo(x0+w*0.42,y0+2*h/3+2); c.lineTo(x0+w*0.42,y0+h-2);
+  c.stroke();
+  /* 捆绳 */
+  c.strokeStyle = VERM; c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(x0+w*0.16,y0); c.lineTo(x0+w*0.16,y0+h);
+  c.moveTo(x0+w*0.84,y0); c.lineTo(x0+w*0.84,y0+h);
+  c.stroke();
+  /* 边框压条 */
+  c.fillStyle = 'rgba(110,80,45,0.38)';
+  c.fillRect(x0,y0,w,h*0.15); c.fillRect(x0,y0+h*0.85,w,h*0.15);
+  c.fillRect(x0,y0,w*0.09,h); c.fillRect(x0+w*0.91,y0,w*0.09,h);
+  /* 钉点 */
+  c.fillStyle = 'rgba(40,32,20,0.75)';
+  [[0.05,0.075],[0.95,0.075],[0.05,0.925],[0.95,0.925],[0.5,0.075],[0.5,0.925]].forEach(pt=>{
+    c.beginPath(); c.arc(x0+w*pt[0], y0+h*pt[1], 1.7, 0, Math.PI*2); c.fill();
+  });
+  c.strokeStyle = INK; c.lineWidth = 3; rr(c,x0,y0,w,h,5); c.stroke();
+}
+/* 布包袱:布纹、四角系结(顶部双布角)、垂布角 */
+function pouchPath(c, s){
+  c.beginPath();
+  c.moveTo(-s*0.13,-s*0.36);
+  c.quadraticCurveTo(-s*0.30,-s*0.66, -s*0.40,-s*0.60);
+  c.quadraticCurveTo(-s*0.30,-s*0.38, -s*0.44,-s*0.18);
+  c.quadraticCurveTo(-s*0.56,s*0.18, -s*0.40,s*0.42);
+  c.quadraticCurveTo(-s*0.20,s*0.54, 0,s*0.52);
+  c.quadraticCurveTo(s*0.20,s*0.54, s*0.40,s*0.42);
+  c.quadraticCurveTo(s*0.56,s*0.18, s*0.44,-s*0.18);
+  c.quadraticCurveTo(s*0.30,-s*0.38, s*0.40,-s*0.60);
+  c.quadraticCurveTo(s*0.30,-s*0.66, s*0.13,-s*0.36);
+  c.quadraticCurveTo(0,-s*0.28, -s*0.13,-s*0.36);
+  c.closePath();
+}
+function drawPouchBody(c, s){
+  /* 底部垂布角(先画,压在包身下) */
+  c.fillStyle = '#A7B195';
+  [-0.38, 0.38].forEach(fx=>{
+    c.beginPath();
+    c.moveTo(fx*s-8, s*0.32); c.lineTo(fx*s+8, s*0.32); c.lineTo(fx*s, s*0.60);
+    c.closePath(); c.fill();
+    c.strokeStyle = INK; c.lineWidth = 2.2; c.stroke();
+  });
+  pouchPath(c, s);
+  c.fillStyle = '#B2BBA2'; c.fill();
+  c.fillStyle = 'rgba(74,64,50,0.10)';
+  c.beginPath(); c.ellipse(-s*0.12,s*0.16,s*0.24,s*0.28,0.2,0,Math.PI*2); c.fill();
+  /* 布纹褶皱 */
+  c.strokeStyle = 'rgba(74,64,50,0.32)'; c.lineWidth = 1.8;
+  c.beginPath();
+  c.moveTo(-s*0.06,-s*0.26); c.quadraticCurveTo(-s*0.16,s*0.05, -s*0.10,s*0.34);
+  c.moveTo(s*0.10,-s*0.26); c.quadraticCurveTo(s*0.20,s*0.05, s*0.14,s*0.34);
+  c.moveTo(0,-s*0.24); c.quadraticCurveTo(s*0.02,s*0.02, 0,s*0.30);
+  c.stroke();
+  /* 系结带 */
+  c.strokeStyle = GOLD; c.lineWidth = 3.6;
+  c.beginPath(); c.moveTo(-s*0.30,-s*0.30); c.quadraticCurveTo(0,-s*0.18, s*0.30,-s*0.30); c.stroke();
+  c.fillStyle = GOLD;
+  c.beginPath(); c.arc(0,-s*0.25,s*0.055,0,Math.PI*2); c.fill();
+  pouchPath(c, s);
+  c.strokeStyle = INK; c.lineWidth = 2.8; c.stroke();
+}
+/* 长信筒/卷轴匣:圆筒身、两端盖、系带 */
+function drawScrollBody(c, s){
+  const w = s*1.32, h = s*0.70, x0 = -w/2, y0 = -h/2, rad = h*0.34;
+  c.fillStyle = '#EDDFB6'; rr(c,x0,y0,w,h,rad); c.fill();
+  c.save(); rr(c,x0,y0,w,h,rad); c.clip();
+  c.fillStyle = 'rgba(110,80,45,0.45)';
+  c.fillRect(x0, y0, s*0.13, h); c.fillRect(x0+w-s*0.13, y0, s*0.13, h);
+  c.fillStyle = 'rgba(122,94,52,0.10)'; c.fillRect(x0, y0+h*0.6, w, h*0.4);
+  c.strokeStyle = 'rgba(74,64,50,0.30)'; c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(x0+s*0.2,y0+h*0.28); c.lineTo(x0+w-s*0.2,y0+h*0.28); c.stroke();
+  c.restore();
+  c.strokeStyle = 'rgba(46,42,36,0.55)'; c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(x0+s*0.13,y0+2); c.lineTo(x0+s*0.13,y0+h-2);
+  c.moveTo(x0+w-s*0.13,y0+2); c.lineTo(x0+w-s*0.13,y0+h-2);
+  c.stroke();
+  /* 系带 */
+  c.fillStyle = VERM;
+  c.fillRect(-s*0.36, y0, s*0.07, h); c.fillRect(s*0.29, y0, s*0.07, h);
+  c.strokeStyle = INK; c.lineWidth = 3; rr(c,x0,y0,w,h,rad); c.stroke();
+}
+/* 陶罐(易碎件):罐身弧线、罐口绳封 */
+function drawVaseBody(c, s){
+  c.fillStyle = '#DCE3E6'; c.strokeStyle = '#44586A'; c.lineWidth = 2.4;
+  rr(c,-s*0.20,-s*0.58,s*0.40,s*0.12,4); c.fill(); c.stroke();
+  c.fillStyle = '#EDF1F2';
+  c.beginPath();
+  c.moveTo(-s*0.17,-s*0.46); c.lineTo(s*0.17,-s*0.46);
+  c.quadraticCurveTo(s*0.20,-s*0.16, s*0.44,s*0.10);
+  c.quadraticCurveTo(s*0.54,s*0.44, 0,s*0.54);
+  c.quadraticCurveTo(-s*0.54,s*0.44, -s*0.44,s*0.10);
+  c.quadraticCurveTo(-s*0.20,-s*0.16, -s*0.17,-s*0.46);
+  c.closePath(); c.fill();
+  c.strokeStyle = '#44586A'; c.lineWidth = 2.8; c.stroke();
+  /* 罐口绳封 */
+  c.strokeStyle = VERM; c.lineWidth = 2.6;
+  c.beginPath();
+  c.moveTo(-s*0.17,-s*0.42); c.lineTo(s*0.10,-s*0.16);
+  c.moveTo(s*0.17,-s*0.42); c.lineTo(-s*0.10,-s*0.16);
+  c.stroke();
+  c.fillStyle = VERM;
+  c.beginPath(); c.arc(0,-s*0.29,3.2,0,Math.PI*2); c.fill();
+  /* 水纹与水洗 */
+  c.strokeStyle = '#5B7A99'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(-s*0.30,s*0.18); c.quadraticCurveTo(0,s*0.36,s*0.30,s*0.16); c.stroke();
+  c.fillStyle = 'rgba(68,88,106,0.10)';
+  c.beginPath(); c.ellipse(-s*0.15,s*0.20,s*0.20,s*0.28,0.3,0,Math.PI*2); c.fill();
+}
+/* 印章在包裹本体上的落点(按造型) */
+function sealSpot(p, s){
+  if (p.kind === 'fragile') return { x:0, y:s*0.10, r:s*0.30 };
+  if (p.style === 0) return { x:s*0.03, y:-s*0.01, r:s*0.34 };
+  if (p.style === 1) return { x:s*0.05, y:s*0.10, r:s*0.32 };
+  return { x:s*0.04, y:0, r:s*0.30 };
+}
+/* 包裹:拟真造型 + 印章直接盖在本体上 */
 function drawParcel(c, p, x, y, s, isCurrent){
+  const sp = sealSpot(p, s);
   c.save(); c.translate(x,y);
   /* 剧情件金边光圈 */
   if (p.story){
-    c.strokeStyle = GOLD2; c.lineWidth = 3;
-    c.beginPath(); c.arc(0,0,s*0.78,0,Math.PI*2); c.stroke();
     c.strokeStyle = 'rgba(201,162,39,0.35)'; c.lineWidth = 7;
-    c.beginPath(); c.arc(0,0,s*0.78,0,Math.PI*2); c.stroke();
+    c.beginPath(); c.arc(0,0,s*0.82,0,Math.PI*2); c.stroke();
+    c.strokeStyle = GOLD2; c.lineWidth = 3;
+    c.beginPath(); c.arc(0,0,s*0.82,0,Math.PI*2); c.stroke();
   }
-  if (p.kind === 'fragile'){
-    /* 瓷瓶:白瓷墨线+蓝灰水纹 */
-    c.fillStyle = '#EDF1F2'; c.strokeStyle = '#44586A'; c.lineWidth = 2.6;
-    c.beginPath();
-    c.moveTo(-s*0.16,-s*0.52); c.lineTo(s*0.16,-s*0.52);
-    c.quadraticCurveTo(s*0.2,-s*0.2, s*0.42,s*0.08);
-    c.quadraticCurveTo(s*0.52,s*0.42, 0,s*0.52);
-    c.quadraticCurveTo(-s*0.52,s*0.42, -s*0.42,s*0.08);
-    c.quadraticCurveTo(-s*0.2,-s*0.2, -s*0.16,-s*0.52);
-    c.closePath(); c.fill(); c.stroke();
-    c.strokeStyle = '#5B7A99'; c.lineWidth = 2;
-    c.beginPath(); c.moveTo(-s*0.3,s*0.05); c.quadraticCurveTo(0,s*0.24,s*0.3,s*0.02); c.stroke();
-    c.beginPath(); c.moveTo(-s*0.24,s*0.24); c.quadraticCurveTo(0,s*0.38,s*0.26,s*0.22); c.stroke();
-    c.fillStyle = 'rgba(68,88,106,0.10)';
-    c.beginPath(); c.ellipse(-s*0.14,s*0.14,s*0.2,s*0.3,0.3,0,Math.PI*2); c.fill();
-  } else if (p.style === 0){
-    /* 木箱:淡赭水洗+墨线板纹 */
-    c.fillStyle = '#D8C49C'; rr(c,-s*0.55,-s*0.45,s*1.1,s*0.9,s*0.06); c.fill();
-    c.fillStyle = 'rgba(74,64,50,0.08)'; rr(c,-s*0.55,s*0.05,s*1.1,s*0.4,s*0.06); c.fill();
-    c.strokeStyle = INK; c.lineWidth = 2.8; rr(c,-s*0.55,-s*0.45,s*1.1,s*0.9,s*0.06); c.stroke();
-    c.lineWidth = 2;
-    c.beginPath(); c.moveTo(-s*0.55,0); c.lineTo(s*0.55,0); c.moveTo(0,-s*0.45); c.lineTo(0,s*0.45); c.stroke();
-    c.strokeStyle = VERM; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(-s*0.55,-s*0.15); c.lineTo(s*0.55,-s*0.15); c.stroke();
-  } else if (p.style === 1){
-    /* 布包:灰绿水洗+墨线 */
-    c.fillStyle = '#B3BBA4';
-    c.beginPath();
-    c.moveTo(0,-s*0.5);
-    c.quadraticCurveTo(s*0.5,-s*0.2, s*0.46,s*0.2);
-    c.quadraticCurveTo(s*0.42,s*0.5, 0,s*0.5);
-    c.quadraticCurveTo(-s*0.42,s*0.5, -s*0.46,s*0.2);
-    c.quadraticCurveTo(-s*0.5,-s*0.2, 0,-s*0.5); c.fill();
-    c.strokeStyle = INK; c.lineWidth = 2.6; c.stroke();
-    c.fillStyle = 'rgba(74,64,50,0.10)';
-    c.beginPath(); c.ellipse(-s*0.12,s*0.16,s*0.24,s*0.28,0.2,0,Math.PI*2); c.fill();
-    c.strokeStyle = GOLD; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(-s*0.14,-s*0.34); c.quadraticCurveTo(0,-s*0.22,s*0.14,-s*0.34); c.stroke();
-  } else {
-    /* 卷轴信筒:宣纸色+墨线+红绳 */
-    c.fillStyle = '#F1E8CF'; rr(c,-s*0.58,-s*0.3,s*1.16,s*0.6,s*0.28); c.fill();
-    c.strokeStyle = INK; c.lineWidth = 2.6; rr(c,-s*0.58,-s*0.3,s*1.16,s*0.6,s*0.28); c.stroke();
-    c.strokeStyle = 'rgba(46,42,36,0.4)'; c.lineWidth = 1.6;
-    c.beginPath(); c.moveTo(-s*0.4,-s*0.3); c.lineTo(-s*0.4,s*0.3); c.moveTo(s*0.4,-s*0.3); c.lineTo(s*0.4,s*0.3); c.stroke();
-    c.fillStyle = VERM; c.fillRect(-s*0.06,-s*0.3,s*0.12,s*0.6);
-  }
-  /* 目的地印章戳(放大版) */
-  const bx = s*0.37, by = -s*0.38, br = s*0.42;
-  if (p.kind==='urgent'){
+  if (p.kind === 'fragile') drawVaseBody(c, s);
+  else if (p.style === 0) drawCrateBody(c, s);
+  else if (p.style === 1) drawPouchBody(c, s);
+  else drawScrollBody(c, s);
+  /* 加急脉冲圈(围着戳) */
+  if (p.kind === 'urgent'){
     const pu = 1 + Math.sin(performance.now()/160)*0.07;
     c.strokeStyle = 'rgba(176,58,46,0.5)'; c.lineWidth = 3;
-    c.beginPath(); c.arc(bx,by,br*1.22*pu,0,Math.PI*2); c.stroke();
+    c.beginPath(); c.arc(sp.x, sp.y, sp.r*1.3*pu, 0, Math.PI*2); c.stroke();
   }
-  drawSeal(c, DESTS[p.dest].id, bx, by, br, { rot:p.sealRot||0 });
+  /* 目的地印章:直接盖在包裹上 */
+  drawSeal(c, DESTS[p.dest].id, sp.x, sp.y, sp.r, { rot:p.sealRot||0, stamp:true });
   if (p.kind === 'urgent'){
-    c.fillStyle = VERM; rr(c,-s*0.64,-s*0.68,s*0.54,s*0.3,4); c.fill();
-    txt(c,'加急',-s*0.37,-s*0.52,s*0.21,'#FFF3DC','center',true);
+    c.fillStyle = VERM; rr(c,-s*0.68,-s*0.88,s*0.54,s*0.3,4); c.fill();
+    txt(c,'加急',-s*0.41,-s*0.72,s*0.21,'#FFF3DC','center',true);
   }
   if (p.story){
     const label = p.story==='letter' ? '家书' : (p.story==='tribute' ? '贡品' : '军情');
-    c.fillStyle = '#6E5312'; rr(c,-s*0.64,-s*0.68,s*0.54,s*0.3,4); c.fill();
-    txt(c,label,-s*0.37,-s*0.52,s*0.21,'#FFF3DC','center',true);
+    c.fillStyle = '#6E5312'; rr(c,-s*0.68,-s*0.88,s*0.54,s*0.3,4); c.fill();
+    txt(c,label,-s*0.41,-s*0.72,s*0.21,'#FFF3DC','center',true);
     /* 红绳结 */
     c.strokeStyle = VERM; c.lineWidth = 2.4;
     c.beginPath(); c.moveTo(-s*0.5,s*0.3); c.quadraticCurveTo(-s*0.62,s*0.52,-s*0.52,s*0.62); c.stroke();
     c.beginPath(); c.moveTo(-s*0.42,s*0.3); c.quadraticCurveTo(-s*0.36,s*0.52,-s*0.44,s*0.62); c.stroke();
   }
   if (p.kind === 'fragile'){
-    txt(c,'易碎',0,s*0.74,s*0.2,'#44586A','center',true);
+    txt(c,'易碎',0,s*0.78,s*0.2,'#44586A','center',true);
   }
   c.restore();
-  /* 当前件:漏分墨条 / 加急倒计时环 */
+  /* 当前件:漏分墨条 / 加急倒计时环(环绕戳) */
   if (isCurrent && p){
-    const w = 96;
-    c.fillStyle = 'rgba(46,42,36,0.25)'; rr(c,x-w/2,y+66,w,7,3.5); c.fill();
+    const w = 120;
+    c.fillStyle = 'rgba(46,42,36,0.25)'; rr(c,x-w/2,y+s*0.95,w,7,3.5); c.fill();
     const f = Math.max(0, p.passT/p.passMax);
     c.fillStyle = f<0.3 ? VERM : '#5F7050';
-    if (f>0){ rr(c,x-w/2,y+66,w*f,7,3.5); c.fill(); }
+    if (f>0){ rr(c,x-w/2,y+s*0.95,w*f,7,3.5); c.fill(); }
     if (p.kind === 'urgent'){
       c.strokeStyle = VERM; c.lineWidth = 4;
-      c.beginPath(); c.arc(x+s*0.37, y-s*0.38, s*0.52, -Math.PI/2, -Math.PI/2+Math.PI*2*Math.max(0,p.urgT/p.urgMax)); c.stroke();
+      c.beginPath(); c.arc(x+sp.x, y+sp.y, sp.r+8, -Math.PI/2, -Math.PI/2+Math.PI*2*Math.max(0,p.urgT/p.urgMax)); c.stroke();
     }
   }
 }
@@ -732,7 +823,7 @@ function drawNightOverlay(c){
   g.addColorStop(0, 'rgba(7,9,18,0)'); g.addColorStop(1, 'rgba(7,9,18,0.42)');
   c.fillStyle = g; c.fillRect(0,0,VW,VH);
   /* 灯笼本体 */
-  c.save(); c.translate(st.x+118, st.y-128);
+  c.save(); c.translate(st.x+96, st.y-118);
   c.strokeStyle = 'rgba(20,16,10,0.9)'; c.lineWidth = 3;
   c.beginPath(); c.moveTo(0,-76); c.lineTo(0,-14); c.stroke();
   c.fillStyle = '#C8503F';
@@ -744,44 +835,151 @@ function drawNightOverlay(c){
 }
 
 /* ---------- 各界面 ---------- */
+/* ---------- 驿站室内背景(水墨淡彩,压淡不抢眼) ---------- */
+function shelfRow(c, x, y, w, night){
+  const tones = night ? ['#3A3644','#443E33','#38333F'] : ['#C8B088','#B7A37C','#D3BE97'];
+  let ix = x + 4, k = 0;
+  while (ix < x + w - 24){
+    const iw = 22 + ((ix*7 + k*13) % 14), ih = 18 + ((ix*5 + k*7) % 12);
+    c.fillStyle = tones[k % 3]; rr(c, ix, y - ih, iw, ih, 3); c.fill();
+    c.strokeStyle = night ? 'rgba(0,0,0,0.5)' : 'rgba(74,64,50,0.55)'; c.lineWidth = 1.6;
+    rr(c, ix, y - ih, iw, ih, 3); c.stroke();
+    c.beginPath(); c.moveTo(ix + iw/2, y - ih); c.lineTo(ix + iw/2, y); c.stroke();
+    ix += iw + 7; k++;
+  }
+  c.fillStyle = night ? '#14161F' : '#5A4630'; c.fillRect(x - 3, y, w + 6, 7);
+  c.fillRect(x + 2, y + 7, 5, 12); c.fillRect(x + w - 7, y + 7, 5, 12);
+}
+function drawInterior(c, night, faded){
+  c.save();
+  if (faded) c.globalAlpha = 0.5;
+  c.fillStyle = night ? 'rgba(16,18,28,0.5)' : 'rgba(196,164,105,0.12)';
+  c.fillRect(0, 84, VW, 300);
+  /* 顶部木梁+斗拱 */
+  c.fillStyle = night ? '#10121A' : '#4A3A28'; c.fillRect(0, 94, VW, 13);
+  c.fillStyle = night ? '#0C0E14' : '#3A2D1E';
+  [36, 182, 328].forEach(bx => c.fillRect(bx, 107, 16, 16));
+  /* 垂挂灯笼 */
+  [52, 338].forEach(lx => {
+    c.strokeStyle = night ? '#0C0E14' : '#3A332A'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(lx, 107); c.lineTo(lx, 120); c.stroke();
+    if (night){
+      const g = c.createRadialGradient(lx, 140, 2, lx, 140, 36);
+      g.addColorStop(0, 'rgba(255,190,90,0.5)'); g.addColorStop(1, 'rgba(255,190,90,0)');
+      c.fillStyle = g; c.fillRect(lx - 38, 102, 76, 76);
+    }
+    c.fillStyle = night ? '#A8442F' : VERM2;
+    c.beginPath(); c.ellipse(lx, 140, 13, 16, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = GOLD2; c.fillRect(lx - 8, 123, 16, 4); c.fillRect(lx - 8, 153, 16, 4);
+  });
+  /* 透光窗棂(右上) */
+  const wx = 246, wy = 120, ww = 130, wh = 148;
+  const wg = c.createLinearGradient(0, wy, 0, wy + wh);
+  if (night){ wg.addColorStop(0, 'rgba(52,60,84,0.9)'); wg.addColorStop(1, 'rgba(30,34,50,0.9)'); }
+  else { wg.addColorStop(0, 'rgba(255,248,224,0.95)'); wg.addColorStop(1, 'rgba(233,216,175,0.9)'); }
+  c.fillStyle = wg; c.fillRect(wx, wy, ww, wh);
+  c.fillStyle = night ? 'rgba(140,155,190,0.20)' : 'rgba(90,80,60,0.18)';
+  c.beginPath();
+  c.moveTo(wx + 8, wy + wh - 8); c.lineTo(wx + 30, wy + wh - 44); c.lineTo(wx + 44, wy + wh - 44); c.lineTo(wx + 52, wy + wh - 8);
+  c.moveTo(wx + 70, wy + wh - 8); c.lineTo(wx + 96, wy + wh - 30); c.lineTo(wx + 124, wy + wh - 8);
+  c.closePath(); c.fill();
+  if (night){ c.fillStyle = 'rgba(240,238,210,0.8)'; c.beginPath(); c.arc(wx + 100, wy + 26, 9, 0, Math.PI * 2); c.fill(); }
+  c.strokeStyle = night ? 'rgba(10,10,14,0.9)' : 'rgba(70,56,38,0.85)'; c.lineWidth = 3;
+  for (let i = 1; i < 4; i++){ c.beginPath(); c.moveTo(wx + i * ww / 4, wy); c.lineTo(wx + i * ww / 4, wy + wh); c.stroke(); }
+  for (let i = 1; i < 4; i++){ c.beginPath(); c.moveTo(wx, wy + i * wh / 4); c.lineTo(wx + ww, wy + i * wh / 4); c.stroke(); }
+  c.strokeStyle = night ? '#0A0B10' : INK; c.lineWidth = 4; c.strokeRect(wx, wy, ww, wh);
+  /* 驿路牌(左上) */
+  const bx2 = 14, by2 = 120, bw2 = 132, bh2 = 86;
+  c.fillStyle = night ? '#23202A' : '#6E5136'; rr(c, bx2, by2, bw2, bh2, 6); c.fill();
+  c.fillStyle = night ? 'rgba(214,206,180,0.75)' : 'rgba(245,238,220,0.92)';
+  rr(c, bx2 + 6, by2 + 6, bw2 - 12, bh2 - 12, 4); c.fill();
+  txt(c, '驿 路 图', bx2 + bw2 / 2, by2 + 17, 12.5, INK, 'center', true);
+  const cxp = bx2 + bw2 / 2, cyp = by2 + 54;
+  const pts = [['洛阳', 44, -16], ['西域', -46, -14], ['江南', 42, 18], ['岭南', -10, 25]];
+  c.strokeStyle = 'rgba(74,64,50,0.65)'; c.lineWidth = 1.4;
+  pts.forEach(pt => {
+    c.beginPath(); c.moveTo(cxp, cyp); c.lineTo(cxp + pt[1], cyp + pt[2]); c.stroke();
+    c.fillStyle = INK2; c.beginPath(); c.arc(cxp + pt[1], cyp + pt[2], 2.2, 0, Math.PI * 2); c.fill();
+    txt(c, pt[0], cxp + pt[1], cyp + pt[2] - 8, 8.5, INK2);
+  });
+  c.fillStyle = VERM; c.beginPath(); c.arc(cxp, cyp, 3.4, 0, Math.PI * 2); c.fill();
+  txt(c, '长安', cxp, cyp + 12, 8.5, VERM, 'center', true);
+  /* 格子货架:左墙一层、窗下一层,摆箱笼包裹 */
+  shelfRow(c, 10, 226, 140, night);
+  shelfRow(c, 236, 306, 146, night);
+  c.restore();
+}
 function drawHome(){
   paperBG(ctx, false);
-  /* 牌匾:墨匾金框+印章 */
-  ctx.fillStyle = INK; rr(ctx,45,74,300,102,12); ctx.fill();
-  ctx.strokeStyle = GOLD2; ctx.lineWidth = 2.4; rr(ctx,53,82,284,86,9); ctx.stroke();
-  txt(ctx,'长安驿站',188,116,40,PAPER,'center',true,FONT_TITLE);
-  txt(ctx,'分 拣',188,152,20,GOLD2,'center',true,FONT_TITLE);
-  drawSeal(ctx,'luoyang',330,160,17,{rot:0.1});
-  /* 评级与驿银 */
+  drawInterior(ctx, false, true);
+  ctx.fillStyle = 'rgba(245,238,220,0.22)'; ctx.fillRect(0, 0, VW, VH);
+  /* 大标题牌匾 */
+  ctx.fillStyle = INK; rr(ctx, 40, 58, 310, 100, 12); ctx.fill();
+  ctx.strokeStyle = GOLD2; ctx.lineWidth = 2.4; rr(ctx, 48, 66, 294, 84, 9); ctx.stroke();
+  txt(ctx, '长安驿站分拣', 195, 106, 37, PAPER, 'center', true, FONT_TITLE);
+  txt(ctx, '看 戳 分 拣 · 驿 马 不 停', 195, 140, 13, GOLD2, 'center', false, FONT_TITLE);
+  drawSeal(ctx, 'luoyang', 336, 146, 16, { rot: 0.1 });
+  /* 钩子话 */
+  txt(ctx, '包裹分对,驿马不停——快来测测你的手速', 195, 184, 16.5, VERM, 'center', true);
+  /* 评级/驿银(次一级) */
   const r = ratingOf();
-  txt(ctx,'驿站评级 · '+r.name+'等',118,204,17,INK,'center',true);
-  txt(ctx,'准 '+Math.round(r.acc*100)+'% · 星 '+r.stars,268,204,13.5,INK3);
-  txt(ctx,'驿银 '+save.coins,118,232,16,GOLD,'center',true);
-  txt(ctx,ratingNextText(),262,232,12,INK3);
-  const bw = 216, bx = (VW-bw)/2;
-  ctx.fillStyle = '#33523F'; rr(ctx,bx,258,bw,62,12); ctx.fill();
-  txt(ctx, save.unlocked>1 ? '继续第 '+Math.min(save.unlocked,10)+' 天' : '开始分拣', 195, 290, 23, PAPER,'center',true);
-  buttons.push({x:bx,y:258,w:bw,h:62, act:()=>{ sClick(); startDay(Math.min(save.unlocked,10)); }});
-  ctx.fillStyle = '#5D4B31'; rr(ctx,27,336,160,54,12); ctx.fill();
-  txt(ctx,'选 关',107,364,19,PAPER,'center',true);
-  buttons.push({x:27,y:336,w:160,h:54, act:()=>{ sClick(); screen='levels'; }});
-  ctx.fillStyle = '#7A4A21'; rr(ctx,203,336,160,54,12); ctx.fill();
-  txt(ctx,'驿站小铺',283,364,19,PAPER,'center',true);
-  buttons.push({x:203,y:336,w:160,h:54, act:()=>{ sClick(); shopReturn='home'; screen='shop'; }});
-  ctx.fillStyle = '#6E3B3B'; rr(ctx,bx,406,bw,52,12); ctx.fill();
-  txt(ctx,'邮戳图鉴 ('+STAMPS.filter(s2=>save.stamps[s2.id]).length+'/'+STAMPS.length+')',195,433,18,PAPER,'center',true);
-  buttons.push({x:bx,y:406,w:bw,h:52, act:()=>{ sClick(); screen='album'; }});
-  let info = '最佳连击 ×'+save.bestCombo+'   最高分 '+save.bestScore;
-  if (save.endlessBest) info += '   无尽最佳 '+save.endlessBest;
-  txt(ctx, info, 195, 486, 14.5, INK2);
-  if (save.reward) txt(ctx, '驿丞嘉奖：'+(save.reward==='slow'?'驿道平坦(带速-10%)':'驼铃催时(每日+5秒)'), 195, 512, 13.5, VERM);
-  /* 装饰包裹 */
-  drawParcel(ctx, {dest:0,kind:'normal',style:0}, 66, 586, 52, false);
-  drawParcel(ctx, {dest:1,kind:'normal',style:1}, 168, 604, 52, false);
-  drawParcel(ctx, {dest:2,kind:'normal',style:2}, 272, 586, 52, false);
-  drawParcel(ctx, {dest:3,kind:'fragile',style:0}, 322, 668, 44, false);
-  drawParcel(ctx, {dest:0,kind:'urgent',style:1}, 66, 686, 44, false);
-  txt(ctx,'看戳 · 点大筐 · 莫让驿马久等',195,VH-40,13,'rgba(74,64,50,0.8)');
+  txt(ctx, '驿站评级 · ' + r.name + '等', 108, 210, 13.5, INK2, 'center', true);
+  txt(ctx, '驿银 ' + save.coins, 288, 210, 13.5, GOLD, 'center', true);
+  /* 浮动闪烁:点击即玩 */
+  const now = performance.now();
+  const bob = Math.sin(now / 340) * 4, blink = 0.68 + 0.32 * Math.sin(now / 260);
+  ctx.save(); ctx.globalAlpha = Math.max(0.35, blink);
+  txt(ctx, '↓ 点 击 即 玩 ↓', 195, 240 + bob, 22, VERM, 'center', true);
+  ctx.restore();
+  /* 开始按钮:做大+描金边+呼吸光 */
+  const bw2 = 264, bh2 = 76, bx2 = (VW - bw2) / 2, byy = 262;
+  const pulse = 0.55 + 0.45 * Math.sin(now / 300);
+  ctx.strokeStyle = 'rgba(201,162,39,' + (0.35 + 0.4 * pulse) + ')'; ctx.lineWidth = 7;
+  rr(ctx, bx2 - 3, byy - 3, bw2 + 6, bh2 + 6, 15); ctx.stroke();
+  ctx.fillStyle = '#33523F'; rr(ctx, bx2, byy, bw2, bh2, 14); ctx.fill();
+  ctx.strokeStyle = GOLD2; ctx.lineWidth = 2.6; rr(ctx, bx2 + 5, byy + 5, bw2 - 10, bh2 - 10, 10); ctx.stroke();
+  txt(ctx, save.unlocked > 1 ? '继续第 ' + Math.min(save.unlocked, 10) + ' 天' : '开始分拣', 195, byy + bh2 / 2 + 1, 27, PAPER, 'center', true);
+  buttons.push({ x: bx2, y: byy, w: bw2, h: bh2, act: () => { sClick(); startDay(Math.min(save.unlocked, 10)); } });
+  /* 首屏场景一角:传送带+带戳包裹 */
+  const sy = 428;
+  ctx.fillStyle = '#8A6A42'; ctx.fillRect(0, sy + 22, VW, 7);
+  ctx.fillStyle = '#4A3B28'; rr(ctx, -6, sy + 28, VW + 12, 40, 8); ctx.fill();
+  ctx.fillStyle = '#332818';
+  for (let x = 6; x < VW; x += 46) ctx.fillRect(x, sy + 44, 26, 10);
+  drawParcel(ctx, { dest: 0, kind: 'normal', style: 0, sealRot: 0.06 }, 66, sy + 16, 50, false);
+  drawParcel(ctx, { dest: 1, kind: 'normal', style: 1, sealRot: -0.08 }, 152, sy + 16, 50, false);
+  drawParcel(ctx, { dest: 2, kind: 'normal', style: 2, sealRot: 0.10 }, 238, sy + 16, 50, false);
+  drawParcel(ctx, { dest: 3, kind: 'fragile', style: 0, sealRot: -0.05 }, 326, sy + 16, 46, false);
+  /* 四筐缩略排 */
+  const my = 540;
+  for (let i = 0; i < 4; i++){
+    const bx3 = 11 + i * 94, bw3 = 86;
+    ctx.fillStyle = '#6E5136'; rr(ctx, bx3, my + 16, bw3, 58, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,24,16,0.55)'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(bx3 + 5, my + 40); ctx.lineTo(bx3 + bw3 - 5, my + 40);
+    ctx.moveTo(bx3 + 5, my + 58); ctx.lineTo(bx3 + bw3 - 5, my + 58);
+    ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2; rr(ctx, bx3, my + 16, bw3, 58, 8); ctx.stroke();
+    drawSeal(ctx, DESTS[i].id, bx3 + bw3 / 2, my + 8, 17, {});
+    txt(ctx, DESTS[i].name, bx3 + bw3 / 2, my + 88, 13.5, INK2, 'center', true);
+  }
+  /* 次级入口:选关/小铺/图鉴 */
+  const ey = 664;
+  [
+    { label: '选 关', x: 27, act: () => { sClick(); screen = 'levels'; } },
+    { label: '驿站小铺', x: 143, act: () => { sClick(); shopReturn = 'home'; screen = 'shop'; } },
+    { label: '邮戳图鉴', x: 259, act: () => { sClick(); screen = 'album'; } },
+  ].forEach(e => {
+    ctx.fillStyle = 'rgba(93,75,49,0.92)'; rr(ctx, e.x, ey, 104, 46, 11); ctx.fill();
+    txt(ctx, e.label, e.x + 52, ey + 24, 15.5, PAPER, 'center', true);
+    buttons.push({ x: e.x, y: ey, w: 104, h: 46, act: e.act });
+  });
+  let info = '最佳连击 ×' + save.bestCombo + '   最高分 ' + save.bestScore;
+  if (save.endlessBest) info += '   无尽最佳 ' + save.endlessBest;
+  txt(ctx, info, 195, 742, 13.5, INK2);
+  if (save.reward) txt(ctx, '驿丞嘉奖:' + (save.reward === 'slow' ? '驿道平坦(带速-10%)' : '驼铃催时(每日+5秒)'), 195, 766, 12.5, VERM);
+  txt(ctx, '看戳 · 点大筐 · 莫让驿马久等', 195, VH - 26, 12.5, 'rgba(74,64,50,0.8)');
   muteBtn(ctx);
 }
 function drawLevels(){
@@ -821,37 +1019,36 @@ function drawLevels(){
 function drawGame(){
   const cfg = G.cfg, night = isNight(G.day);
   paperBG(ctx, night);
-  /* 横梁+灯笼 */
-  ctx.fillStyle = night ? '#191B26' : '#3A332A'; ctx.fillRect(0,128,VW,10);
-  [-1,1].forEach(sgn=>{ const lx = 195+sgn*152;
-    ctx.strokeStyle = night ? '#191B26' : '#3A332A'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(lx,138); ctx.lineTo(lx,150); ctx.stroke();
-    ctx.fillStyle = night ? '#8E3B31' : VERM2;
-    c2ellipse(lx,164,12,15); ctx.fill();
-    ctx.fillStyle = GOLD2; ctx.fillRect(lx-8,148,16,4); ctx.fillRect(lx-8,176,16,4);
-  });
-  txt(ctx,'分拣口',118,166,14.5, night?'#CFC8B4':'#8C6A34','center',true);
-  /* 传送带:墨色木轨 */
+  /* 驿站室内:木梁/灯笼/窗棂/驿路牌/货架 */
+  drawInterior(ctx, night, false);
+  txt(ctx, '分拣口', 112, 243, 14.5, night ? '#CFC8B4' : '#8C6A34', 'center', true);
+  /* 柜台面 + 传送带木轨 */
   const by = beltY();
-  ctx.fillStyle = night ? '#241F18' : '#4A3B28'; rr(ctx,-6,by+34,VW+12,44,8); ctx.fill();
+  ctx.fillStyle = night ? '#2E2620' : '#8A6A42'; ctx.fillRect(0, by + 28, VW, 7);
+  ctx.fillStyle = night ? '#241F18' : '#4A3B28'; rr(ctx, -6, by + 34, VW + 12, 44, 8); ctx.fill();
   ctx.fillStyle = night ? '#171310' : '#332818';
-  const spd = cfg.speed * (G.buffT>0 ? 1.4 : 1);
-  const off = (performance.now()/1000*46*spd) % 46;
-  for (let x=-46+off; x<VW+46; x+=46) ctx.fillRect(x, by+50, 26, 10);
-  ctx.strokeStyle = night ? '#0E0C09' : INK; ctx.lineWidth = 3; ctx.strokeRect(-4,by+34,VW+8,44);
+  const spd = cfg.speed * (G.buffT > 0 ? 1.4 : 1);
+  const off = (performance.now() / 1000 * 46 * spd) % 46;
+  for (let x = -46 + off; x < VW + 46; x += 46) ctx.fillRect(x, by + 50, 26, 10);
+  ctx.strokeStyle = night ? '#0E0C09' : INK; ctx.lineWidth = 3; ctx.strokeRect(-4, by + 34, VW + 8, 44);
+  /* 木地板 */
+  ctx.fillStyle = night ? 'rgba(0,0,0,0.25)' : 'rgba(122,90,52,0.08)';
+  ctx.fillRect(0, by + 84, VW, VH - (by + 84));
+  ctx.strokeStyle = night ? 'rgba(200,190,160,0.05)' : 'rgba(90,70,40,0.13)'; ctx.lineWidth = 2;
+  for (let fy = by + 140; fy < VH; fy += 56){ ctx.beginPath(); ctx.moveTo(0, fy); ctx.lineTo(VW, fy); ctx.stroke(); }
   /* 分拣口框 */
   const st = stationPos();
   ctx.strokeStyle = VERM; ctx.lineWidth = 3.4;
-  rr(ctx, st.x-58, st.y-62, 116, 124, 10); ctx.stroke();
+  rr(ctx, st.x - 72, st.y - 78, 144, 158, 12); ctx.stroke();
   /* 排队包裹 */
-  for (let i=G.queue.length-1; i>=0; i--){
-    const qx = 216 + i*58, sc = 44 - Math.min(10, i*2);
-    if (qx < VW+50) drawParcel(ctx, G.queue[i], qx, by, sc, false);
+  for (let i = G.queue.length - 1; i >= 0; i--){
+    const qx = 226 + i * 68, sc = Math.max(46, 62 - i * 4);
+    if (qx < VW + 56) drawParcel(ctx, G.queue[i], qx, by, sc, false);
   }
   /* 当前包裹 */
   if (G.cur){
     const sx = st.x + (shakeT>0 ? Math.sin(shakeT*70)*7*shakeT : 0);
-    drawParcel(ctx, G.cur, sx, st.y, 62, true);
+    drawParcel(ctx, G.cur, sx, st.y, 88, true);
   }
   /* 筐 */
   const n = cfg.dests;
@@ -860,7 +1057,7 @@ function drawGame(){
   if (night) drawNightOverlay(ctx);
   /* 飞件与碎片 */
   flyers.forEach(f=>{ const t=f.t, e=t*t*(3-2*t);
-    drawParcel(ctx, f.p, f.fx+(f.tx-f.fx)*e, f.fy+(f.ty-f.fy)*e - Math.sin(t*Math.PI)*36, 62*(1-t*0.45), false); });
+    drawParcel(ctx, f.p, f.fx+(f.tx-f.fx)*e, f.fy+(f.ty-f.fy)*e - Math.sin(t*Math.PI)*36, 88*(1-t*0.45), false); });
   parts.forEach(p=>{ ctx.globalAlpha = Math.max(0,1-p.t/p.life); ctx.fillStyle = p.color;
     ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill(); ctx.globalAlpha = 1; });
   /* 浮字 */
@@ -882,8 +1079,8 @@ function drawGame(){
   const pf = cfg.target===Infinity ? 1 : Math.min(1, G.sorted/cfg.target);
   if (pf>0){ rr(ctx,104,54,tw*pf,9,4.5); ctx.fill(); }
   txt(ctx,'驿银 '+save.coins, 56, 63, 12.5, GOLD2,'center',true);
-  if (G.combo >= 2) txt(ctx, '连击 ×'+G.combo, 195, 106, 18.5, night?'#E88A7A':VERM,'center',true);
-  if (G.buffT > 0) txt(ctx, '捷径疾行 '+Math.ceil(G.buffT)+' 秒', 195, 126, 13.5, VERM,'center',true);
+  if (G.combo >= 2) txt(ctx, '连击 ×'+G.combo, 195, 142, 18.5, night?'#E88A7A':VERM,'center',true);
+  if (G.buffT > 0) txt(ctx, '捷径疾行 '+Math.ceil(G.buffT)+' 秒', 195, 166, 13.5, VERM,'center',true);
   muteBtn(ctx, 358, 47, 14);
   /* 军情弹窗 */
   if (G.intelPending) drawIntelModal();
