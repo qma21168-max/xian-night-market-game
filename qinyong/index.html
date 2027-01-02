@@ -245,7 +245,79 @@
       { stars: 14, title: '百夫长' },
       { stars: 24, title: '千夫长' },
       { stars: 30, title: '将军' }
-    ]
+    ],
+
+    // 故事线台词总表（定稿一字不改，集中配置便于维护）
+    STORY: {
+      INTROS: {
+        1:  { title: '第1天 开阵点兵', text: '大王阅兵在即，排阵官——就看你了。' },
+        2:  { title: '第2天 夜营扎阵', text: '昨夜营里新到一批俑，今儿个接着排。' },
+        3:  { title: '第3天 校场试阵', text: '校尉说了，今儿这阵，排错一格全队重来。' },
+        4:  { title: '第4天 铁骑入列', text: '铁骑营到了！阵里从今天起有骑兵俑。' },
+        5:  { title: '第5天 风沙漫天', text: '风沙迷眼，手可别抖。' },
+        6:  { title: '第6天 军令如山', text: '军令催得紧，时限又短了，稳住。' },
+        7:  { title: '第7天 军吏巡营', text: '军吏大人巡营点名，新俑种入列了。' },
+        8:  { title: '第8天 老兵带新', text: '老兵说：阵排的不是俑，是人心。' },
+        9:  { title: '第9天 大阅前夜', text: '明日大阅，今夜把阵排到分毫不差。' },
+        10: { title: '第10天 咸阳大阅', text: '大阅开始！这一阵，关乎秦军的脸面。' },
+        endless: { title: '无尽模式 边关急报', text: '边关急报到——连夜排阵，不得有误。' }
+      },
+      PLACE_OK: {
+        soldier: [
+          '小兵出击！',
+          '列队，向前一步！',
+          '小兵站得稳，阵脚就稳。'
+        ],
+        general: [
+          '主将坐镇中军！',
+          '将军一到，军心就定。',
+          '主将生擒敌将之势，已成一半。'
+        ],
+        archer: [
+          '跪射就位，箭在弦上！',
+          '三排跪射，轮番放箭！'
+        ],
+        cavalry: [
+          '铁骑出列，马蹄声疾！',
+          '骑兵绕后，就等这一手！'
+        ],
+        officer: [
+          '军吏点名，此俑在册！',
+          '名册核对无误，入列！'
+        ]
+      },
+      EVENTS: {
+        crackedOk: [
+          '残俑不残志，硬是站住了！',
+          '带裂的兄弟，也是一条好汉！'
+        ],
+        crackedShatter: [
+          '坏了——邻格被震裂了！',
+          '这一震，旁边的兄弟倒了！'
+        ],
+        wrong: [
+          '造型不对，军法官直摇头。',
+          '放错了！看清造型再下手。'
+        ],
+        reforge: [
+          '回炉重烧，下一尊更好。',
+          '这尊火候不对，撤了。'
+        ],
+        combo: {
+          5:  '五连齐整，阵脚生风！',
+          10: '十连齐整，校尉亲自击鼓！',
+          15: '十五连！这阵法，活了！',
+          20: '二十连齐整——天兵下凡也不过如此！'
+        }
+      },
+      RESULT: {
+        star3:      '阅兵使拍案：此阵，可战！',
+        star2:      '阅兵使点头：还算齐整。',
+        star1:      '阅兵使皱眉：勉强成阵，下次稳点。',
+        defeat:     '阵型未成……收拾残局，明日再练。',
+        endlessWin: '急报已解，边关暂安。'
+      }
+    }
   };
 
   /* =========================================================================
@@ -1753,6 +1825,11 @@
       this.tutorialStep = 0;
       this.tutorialTargetIdx = -1;
 
+      // 故事线台词与章节引子状态
+      this.storyLine = null; // { text, tag, elapsed, fadeIn, hold, fadeOut, isIntro, style }
+      this.introTimer = 0;   // 章节引子倒计时（>0 期间暂停关卡倒计时）
+      this.comboMilestonesFired = new Set();
+
       // 首屏演示棋盘（直接摆出真实场景）
       this.titleDemo = this._createTitleDemo();
 
@@ -1914,16 +1991,50 @@
       this.tutorialStep = 0;
       this.tutorialTargetIdx = -1;
       this.banner = null;
+      this.comboMilestonesFired = new Set();
 
       if (this.tutorialActive) {
         this._pickTutorialTarget();
-      } else if (cfg.unlockMsg) {
-        this._showBanner(cfg.unlockMsg, `第 ${day} 天开阵！`, CONFIG.COLORS.bronzeLight, 2.4);
-      } else if (cfg.endless) {
-        this._showBanner(`无尽第 ${day} 天`, `目标分：${cfg.targetScore} 分`, CONFIG.COLORS.bronzeLight, 2.2);
-      } else {
-        this._showBanner(`第 ${day} 天 · 开阵点兵`, `限时 ${Math.round(this.totalTime)} 秒排满全阵`, CONFIG.COLORS.bronzeLight, 1.8);
       }
+
+      // 章节引子：停留约2.8秒，显示期间不走关卡倒计时，显示完才开始倒计时
+      const intro = day <= 10 ? CONFIG.STORY.INTROS[day] : CONFIG.STORY.INTROS.endless;
+      this.introTimer = 2.8;
+      this._showStoryLine(intro.text, {
+        tag: intro.title,
+        isIntro: true,
+        fadeIn: 0.2,
+        hold: 2.35,
+        fadeOut: 0.25
+      });
+
+      if (!this.tutorialActive) {
+        if (cfg.unlockMsg) {
+          this._showBanner(cfg.unlockMsg, `第 ${day} 天开阵！`, CONFIG.COLORS.bronzeLight, 2.4);
+        } else if (cfg.endless) {
+          this._showBanner(`无尽第 ${day} 天`, `目标分：${cfg.targetScore} 分`, CONFIG.COLORS.bronzeLight, 2.2);
+        }
+      }
+    }
+
+    // 军报台词展示（新事件直接替换，淡入→停留约2.2秒→淡出）
+    _pickRandomLine(arr) {
+      if (!arr || arr.length === 0) return '';
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    _showStoryLine(text, opts = {}) {
+      if (!text) return;
+      this.storyLine = {
+        text,
+        tag: opts.tag || '',
+        elapsed: 0,
+        fadeIn: opts.fadeIn ?? 0.18,
+        hold: opts.hold ?? 2.2,
+        fadeOut: opts.fadeOut ?? 0.28,
+        isIntro: Boolean(opts.isIntro),
+        style: opts.style || 'gold' // 'gold' | 'milestone' | 'danger'
+      };
     }
 
     // 为当前新手引导步骤选定一个正确高亮格
@@ -2049,7 +2160,7 @@
      * 玩家操作：点格列阵 & 回炉重烧
      * ----------------------------------------------------------------------- */
     onTapCell(cellIndex, cellRect) {
-      if (this.screen !== 'playing') return;
+      if (this.screen !== 'playing' || this.introTimer > 0) return;
       const cell = this.grid[cellIndex];
       if (!cell || cell.filled) return;
       const current = this.queue[0];
@@ -2083,6 +2194,22 @@
           AudioFX.playWarDrum();
           this._spawnDust(cx, cy, 20, '#F5CE7A');
           this._showBanner(`金鼓齐鸣 · ${this.combo} 连击！`, `额外奖励 +${CONFIG.COMBO_BONUS} 分`, '#F7D88B', 1.6);
+        }
+
+        // 故事线台词触发：连击里程碑(5/10/15/20每局各一次) > 残缺俑放对 > 普通落位(按俑种随机)
+        let milestoneKey = 0;
+        if (this.combo >= 20 && !this.comboMilestonesFired.has(20)) {
+          milestoneKey = 20;
+        } else if ((this.combo === 5 || this.combo === 10 || this.combo === 15) && !this.comboMilestonesFired.has(this.combo)) {
+          milestoneKey = this.combo;
+        }
+        if (milestoneKey > 0) {
+          this.comboMilestonesFired.add(milestoneKey);
+          this._showStoryLine(CONFIG.STORY.EVENTS.combo[milestoneKey], { style: 'milestone' });
+        } else if (current.cracked) {
+          this._showStoryLine(this._pickRandomLine(CONFIG.STORY.EVENTS.crackedOk));
+        } else {
+          this._showStoryLine(this._pickRandomLine(CONFIG.STORY.PLACE_OK[current.type]));
         }
 
         // 出队并在队尾补充新俑（绝不替换已有预览）
@@ -2150,6 +2277,9 @@
         }
         if (!shattered) {
           AudioFX.playWrong();
+          this._showStoryLine(this._pickRandomLine(CONFIG.STORY.EVENTS.wrong), { style: 'danger' });
+        } else {
+          this._showStoryLine(this._pickRandomLine(CONFIG.STORY.EVENTS.crackedShatter), { style: 'danger' });
         }
 
         if (this.timeLeft <= 0) {
@@ -2177,14 +2307,15 @@
     }
 
     onReforge() {
-      if (this.screen !== 'playing' || this.reforgesLeft <= 0) return;
+      if (this.screen !== 'playing' || this.introTimer > 0 || this.reforgesLeft <= 0) return;
       const cur = this.queue[0];
       if (!cur || cur.cracked) return; // 残缺俑不可回炉
       this.reforgesLeft--;
       AudioFX.playReforge();
       // 窑火粒子效果
-      this._spawnDust(75, 675, 16, '#F27D3B');
-      this._addFloat(261, 706, '回炉重烧!', '#FFB169', 18);
+      this._spawnDust(75, 690, 16, '#F27D3B');
+      this._addFloat(261, 716, '回炉重烧!', '#FFB169', 18);
+      this._showStoryLine(this._pickRandomLine(CONFIG.STORY.EVENTS.reforge));
       const oldType = cur.type;
       this.queue.shift();
       this._refillQueue(oldType);
@@ -2267,6 +2398,10 @@
       }
       Storage.save(this.save);
 
+      const storyQuote = this.levelCfg.endless
+        ? CONFIG.STORY.RESULT.endlessWin
+        : (stars === 3 ? CONFIG.STORY.RESULT.star3 : (stars === 2 ? CONFIG.STORY.RESULT.star2 : CONFIG.STORY.RESULT.star1));
+
       this.resultData = {
         day: this.levelCfg.day,
         stars,
@@ -2279,7 +2414,8 @@
         starMerit,
         totalMeritGain,
         promoted: this.save.rank !== prevRank,
-        newRank: this.save.rank
+        newRank: this.save.rank,
+        storyQuote
       };
     }
 
@@ -2298,7 +2434,8 @@
         filled,
         total: this.grid.length,
         score: this.score,
-        targetScore: this.levelCfg.targetScore || 0
+        targetScore: this.levelCfg.targetScore || 0,
+        storyQuote: CONFIG.STORY.RESULT.defeat
       };
     }
 
@@ -2376,7 +2513,7 @@
      * 布局计算辅助
      * ----------------------------------------------------------------------- */
     _getPitRect() {
-      return { x: 14, y: 132, w: 362, h: 428 };
+      return { x: 14, y: 132, w: 362, h: 402 };
     }
 
     _getCellRect(col, row, colsArg, rowsArg) {
@@ -2451,12 +2588,24 @@
       }
 
       if (this.screen === 'playing') {
-        this.timeLeft = Math.max(0, this.timeLeft - dt);
+        if (this.storyLine) {
+          this.storyLine.elapsed += dt;
+          const totalDur = this.storyLine.fadeIn + this.storyLine.hold + this.storyLine.fadeOut;
+          if (this.storyLine.elapsed >= totalDur) {
+            this.storyLine = null;
+          }
+        }
+        if (this.introTimer > 0) {
+          // 章节引子显示期间不走关卡倒计时
+          this.introTimer = Math.max(0, this.introTimer - dt);
+        } else {
+          this.timeLeft = Math.max(0, this.timeLeft - dt);
+        }
         for (const cell of this.grid) {
           if (cell.placeAnim > 0) cell.placeAnim = Math.max(0, cell.placeAnim - dt * 3.8);
           if (cell.crackAnim > 0) cell.crackAnim = Math.max(0, cell.crackAnim - dt * 1.4);
         }
-        if (this.timeLeft <= 0) {
+        if (this.introTimer <= 0 && this.timeLeft <= 0) {
           this._onTimeUp();
         }
       }
@@ -2594,7 +2743,7 @@
 
       // 轻度暗土遮罩，保证底层阵图网格和下方陶俑一眼清晰可见！
       ctx.fillStyle = 'rgba(22, 13, 7, 0.38)';
-      ctx.fillRect(0, 66, CONFIG.WIDTH, 500);
+      ctx.fillRect(0, 66, CONFIG.WIDTH, 474);
 
       // 2. 青铜大标题牌「秦俑列阵」
       const px = 26, py = 148, pw = 338, ph = 116;
@@ -2731,7 +2880,7 @@
       ctx.fillStyle = CONFIG.COLORS.textMuted;
       ctx.font = '12px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('上方点选对应剪影空格排阵 · 历史最佳 ' + this.save.bestScore + ' 分', CONFIG.WIDTH / 2, 814);
+      ctx.fillText('上方点选对应剪影空格排阵 · 历史最佳 ' + this.save.bestScore + ' 分', CONFIG.WIDTH / 2, 824);
     }
 
     /* -----------------------------------------------------------------------
@@ -2876,13 +3025,16 @@
         }
       }
 
+      // 3.5 军报台词条（阵图下方 y:538..586，深色底金字大字号；新手引导期间让位给引导浮字）
+      this._renderStoryBar(ctx);
+
       // 4. 底部出俑列队区与回炉按钮
       const previewCount = this.getPreviewCount();
       const previewList = this.queue.slice(1, 1 + previewCount);
-      this._renderQueueDeck(ctx, current, previewList, previewCount, this.reforgesLeft, interactive);
+      this._renderQueueDeck(ctx, current, previewList, previewCount, this.reforgesLeft, interactive && this.introTimer <= 0);
 
-      // 4.5 第1天前3次落位强制新手引导（呼吸光圈 + 指向箭头 + 浮动大字）
-      if (interactive && this.tutorialActive) {
+      // 4.5 第1天前3次落位强制新手引导（章节引子结束后出现，呼吸光圈 + 指向箭头 + 浮动大字）
+      if (interactive && this.tutorialActive && this.introTimer <= 0) {
         this._renderTutorialOverlay(ctx, pit, current);
       }
 
@@ -2893,17 +3045,84 @@
       ctx.textBaseline = 'middle';
       if (current && current.cracked) {
         ctx.fillStyle = '#FF9C78';
-        ctx.fillText('⚠ 残缺俑不可回炉 · 放对高分(+15)，点错震裂相邻1格！', CONFIG.WIDTH / 2, 816);
+        ctx.fillText('⚠ 残缺俑不可回炉 · 放对高分(+15)，点错震裂相邻1格！', CONFIG.WIDTH / 2, 824);
       } else {
-        ctx.fillText('点上方对应剪影空格落位 · 每10连击额外+20分并鸣金鼓', CONFIG.WIDTH / 2, 816);
+        ctx.fillText('点上方对应剪影空格落位 · 每10连击额外+20分并鸣金鼓', CONFIG.WIDTH / 2, 824);
       }
+    }
+
+    // 军报台词条（位于阵图下方 y:538..586；深色底金字大字号；新手引导期间让位给引导浮字）
+    _renderStoryBar(ctx) {
+      // 引导优先：新手引导进行中（非章节引子阶段）不显示台词条，让位给引导浮字
+      if (this.tutorialActive && this.introTimer <= 0) return;
+
+      const bx = 14, by = 538, bw = 362, bh = 46;
+      const line = this.storyLine;
+      if (!line) return;
+
+      let alpha = 1;
+      if (line.elapsed < line.fadeIn) {
+        alpha = line.elapsed / Math.max(0.01, line.fadeIn);
+      } else if (line.elapsed > line.fadeIn + line.hold) {
+        const outElapsed = line.elapsed - (line.fadeIn + line.hold);
+        alpha = 1 - outElapsed / Math.max(0.01, line.fadeOut);
+      }
+      alpha = Math.max(0, Math.min(1, alpha));
+      if (alpha <= 0.01) return;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const borderCol = line.style === 'danger'
+        ? '#E56C4A'
+        : (line.style === 'milestone' || line.isIntro ? '#F5D582' : '#CFA85D');
+      const fillCol = line.style === 'danger' ? 'rgba(52, 18, 12, 0.96)' : 'rgba(26, 16, 9, 0.96)';
+
+      Art.drawBronzePanel(ctx, bx, by, bw, bh, {
+        radius: 8,
+        fill: fillCol,
+        border: borderCol,
+        lineWidth: 2,
+        rivets: false,
+        innerFrame: false,
+        shadow: false
+      });
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (line.isIntro && line.tag) {
+        // 章节引子：上方小标章节名，下方大字金句
+        ctx.fillStyle = '#D9B670';
+        ctx.font = 'bold 11.5px "Noto Serif SC", "Microsoft YaHei", serif';
+        ctx.fillText(`◆ ${line.tag} ◆`, CONFIG.WIDTH / 2, by + 13);
+
+        let fontSize = 15.5;
+        ctx.font = `bold ${fontSize}px "Noto Serif SC", "Microsoft YaHei", serif`;
+        while (ctx.measureText(line.text).width > bw - 18 && fontSize > 13) {
+          fontSize -= 0.5;
+          ctx.font = `bold ${fontSize}px "Noto Serif SC", "Microsoft YaHei", serif`;
+        }
+        ctx.fillStyle = '#FFE89E';
+        ctx.fillText(line.text, CONFIG.WIDTH / 2, by + 32);
+      } else {
+        // 实时军报台词：大字号深底金字
+        let fontSize = 16.5;
+        ctx.font = `bold ${fontSize}px "Noto Serif SC", "Microsoft YaHei", serif`;
+        while (ctx.measureText(line.text).width > bw - 22 && fontSize > 13.5) {
+          fontSize -= 0.5;
+          ctx.font = `bold ${fontSize}px "Noto Serif SC", "Microsoft YaHei", serif`;
+        }
+        ctx.fillStyle = line.style === 'danger' ? '#FFD6B8' : '#FFE694';
+        ctx.fillText(line.text, CONFIG.WIDTH / 2, by + bh / 2 + 0.5);
+      }
+      ctx.restore();
     }
 
     // 顶部常驻动态提示栏（大字号、醒目，随当前上场俑实时切换）
     _renderDynamicHintBar(ctx, current) {
       const bx = 12, by = 85, bw = 366, bh = 41;
       const isCracked = Boolean(current && current.cracked);
-      const isTut = Boolean(this.tutorialActive && current);
+      const isTut = Boolean(this.tutorialActive && this.introTimer <= 0 && current);
 
       Art.drawBronzePanel(ctx, bx, by, bw, bh, {
         radius: 8,
@@ -2974,7 +3193,7 @@
       ctx.stroke();
 
       // 底部当前上场卡片也给一圈呼应金框，帮助玩家建立「看下面→点上面」联动
-      Art.roundRect(ctx, 22, 580, 126, 202, 10);
+      Art.roundRect(ctx, 22, 598, 126, 198, 10);
       ctx.lineWidth = 2.5 + pulse * 1.5;
       ctx.strokeStyle = `rgba(255, 228, 126, ${0.45 + pulse * 0.5})`;
       ctx.stroke();
@@ -3111,8 +3330,8 @@
 
     // 底部出俑台（当前大图 + 右上候场队列 + 右下回炉按钮）
     _renderQueueDeck(ctx, current, previewList, previewSlots, reforgesLeft, interactive) {
-      // 大底座面板
-      Art.drawBronzePanel(ctx, 14, 570, 362, 224, {
+      // 大底座面板（y:590..804，上方留出 y:538..586 军报台词条）
+      Art.drawBronzePanel(ctx, 14, 590, 362, 214, {
         radius: 10,
         fill: '#352315',
         border: CONFIG.COLORS.bronzeGold,
@@ -3120,7 +3339,7 @@
       });
 
       // 左侧：当前上场俑（大图）
-      const cardX = 24, cardY = 582, cardW = 122, cardH = 198;
+      const cardX = 24, cardY = 600, cardW = 122, cardH = 194;
       Art.roundRect(ctx, cardX, cardY, cardW, cardH, 9);
       const isCracked = Boolean(current && current.cracked);
       ctx.fillStyle = isCracked ? '#4B2418' : '#4C3320';
@@ -3134,23 +3353,23 @@
       ctx.font = 'bold 12px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(isCracked ? '当前上场 · 残缺' : '当前上场', cardX + cardW / 2, cardY + 16);
+      ctx.fillText(isCracked ? '当前上场 · 残缺' : '当前上场', cardX + cardW / 2, cardY + 15);
 
       if (current) {
         const wCfg = CONFIG.WARRIORS[current.type];
         // 微妙光晕底盘
         ctx.fillStyle = isCracked ? 'rgba(230, 80, 48, 0.16)' : 'rgba(218, 178, 114, 0.12)';
         ctx.beginPath();
-        ctx.arc(cardX + cardW / 2, cardY + 95, 48, 0, Math.PI * 2);
+        ctx.arc(cardX + cardW / 2, cardY + 92, 46, 0, Math.PI * 2);
         ctx.fill();
 
-        Art.drawWarrior(ctx, current.type, cardX + cardW / 2, cardY + 98, 102, {
+        Art.drawWarrior(ctx, current.type, cardX + cardW / 2, cardY + 95, 98, {
           mode: 'solid',
           cracked: current.cracked
         });
 
         // 名称铭牌
-        Art.roundRect(ctx, cardX + 12, cardY + 160, cardW - 24, 28, 5);
+        Art.roundRect(ctx, cardX + 12, cardY + 158, cardW - 24, 26, 5);
         ctx.fillStyle = '#2A190E';
         ctx.fill();
         ctx.lineWidth = 1.2;
@@ -3158,11 +3377,11 @@
         ctx.stroke();
         ctx.fillStyle = '#F8E7C8';
         ctx.font = 'bold 15px "Noto Serif SC", "Microsoft YaHei", serif';
-        ctx.fillText(wCfg.name, cardX + cardW / 2, cardY + 174);
+        ctx.fillText(wCfg.name, cardX + cardW / 2, cardY + 171);
 
         // 残缺印章
         if (current.cracked) {
-          Art.roundRect(ctx, cardX + cardW - 30, cardY + 28, 22, 22, 4);
+          Art.roundRect(ctx, cardX + cardW - 30, cardY + 26, 22, 22, 4);
           ctx.fillStyle = CONFIG.COLORS.cinnabar;
           ctx.fill();
           ctx.strokeStyle = '#FFD2B8';
@@ -3170,12 +3389,12 @@
           ctx.stroke();
           ctx.fillStyle = '#FFF0E4';
           ctx.font = 'bold 13px "Noto Serif SC", serif';
-          ctx.fillText('残', cardX + cardW - 19, cardY + 39);
+          ctx.fillText('残', cardX + cardW - 19, cardY + 37);
         }
       }
 
       // 右上：候场预览区
-      const qx = 156, qy = 582, qw = 210, qh = 120;
+      const qx = 156, qy = 600, qw = 210, qh = 114;
       Art.roundRect(ctx, qx, qy, qw, qh, 8);
       ctx.fillStyle = '#2B1C11';
       ctx.fill();
@@ -3186,16 +3405,16 @@
       ctx.fillStyle = CONFIG.COLORS.textMuted;
       ctx.font = 'bold 12px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(previewSlots > 0 ? `候场队列（预览下 ${previewSlots} 个）` : '候场队列（沙盘推演解锁预览）', qx + 10, qy + 16);
+      ctx.fillText(previewSlots > 0 ? `候场队列（预览下 ${previewSlots} 个）` : '候场队列（沙盘推演解锁预览）', qx + 10, qy + 15);
 
       // 渲染候场小图格（固定3格：对应沙盘推演Lv1/Lv2/Lv3）
       const displaySlots = 3;
       const slotGap = 8;
       const slotW = Math.floor((qw - 16 - slotGap * (displaySlots - 1)) / displaySlots);
-      const slotH = 84;
+      const slotH = 79;
       for (let i = 0; i < displaySlots; i++) {
         const sx = qx + 8 + i * (slotW + slotGap);
-        const sy = qy + 28;
+        const sy = qy + 27;
         const unlocked = i < previewSlots;
 
         Art.roundRect(ctx, sx, sy, slotW, slotH, 6);
@@ -3208,31 +3427,31 @@
         if (unlocked && previewList[i]) {
           const item = previewList[i];
           const wc = CONFIG.WARRIORS[item.type];
-          Art.drawWarrior(ctx, item.type, sx + slotW / 2, sy + 36, Math.min(slotW - 4, 52), {
+          Art.drawWarrior(ctx, item.type, sx + slotW / 2, sy + 33, Math.min(slotW - 4, 48), {
             mode: 'solid',
             cracked: item.cracked
           });
           ctx.fillStyle = item.cracked ? '#FF9A76' : CONFIG.COLORS.textLight;
           ctx.font = 'bold 11px "Noto Serif SC", sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(item.cracked ? `${wc.short}·残` : wc.short, sx + slotW / 2, sy + slotH - 10);
+          ctx.fillText(item.cracked ? `${wc.short}·残` : wc.short, sx + slotW / 2, sy + slotH - 9);
         } else if (unlocked) {
           ctx.fillStyle = 'rgba(198, 163, 99, 0.45)';
           ctx.font = 'bold 12px "Noto Serif SC", serif';
           ctx.textAlign = 'center';
-          ctx.fillText('已出齐', sx + slotW / 2, sy + 44);
+          ctx.fillText('已出齐', sx + slotW / 2, sy + 41);
         } else {
           ctx.fillStyle = 'rgba(165, 134, 96, 0.45)';
           ctx.font = 'bold 16px "Noto Serif SC", serif';
           ctx.textAlign = 'center';
-          ctx.fillText('封', sx + slotW / 2, sy + 36);
+          ctx.fillText('封', sx + slotW / 2, sy + 33);
           ctx.font = '10px "PingFang SC", sans-serif';
-          ctx.fillText('推演解锁', sx + slotW / 2, sy + slotH - 14);
+          ctx.fillText('推演解锁', sx + slotW / 2, sy + slotH - 13);
         }
       }
 
       // 右下：回炉按钮（残缺俑不可回炉）
-      const rx = 156, ry = 712, rw = 210, rh = 68;
+      const rx = 156, ry = 724, rw = 210, rh = 68;
       const isCurrentCracked = Boolean(current && current.cracked);
       const canReforge = reforgesLeft > 0 && !isCurrentCracked;
       const reforgeLabel = isCurrentCracked
@@ -3290,7 +3509,7 @@
       ctx.fillStyle = 'rgba(16, 9, 4, 0.72)';
       ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
-      const mx = 22, my = 96, mw = 346, mh = 650;
+      const mx = 22, my = 66, mw = 346, mh = 706;
       Art.drawBronzePanel(ctx, mx, my, mw, mh, {
         radius: 14,
         fill: '#2E2015',
@@ -3301,16 +3520,29 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#F7DC9C';
-      ctx.font = 'bold 30px "Noto Serif SC", serif';
-      ctx.fillText(`第 ${d.day} 天 · 阵成大捷`, CONFIG.WIDTH / 2, my + 46);
+      ctx.font = 'bold 28px "Noto Serif SC", serif';
+      ctx.fillText(`第 ${d.day} 天 · 阵成大捷`, CONFIG.WIDTH / 2, my + 42);
 
       // 1-3星显示
       for (let i = 0; i < 3; i++) {
-        Art.drawStar(ctx, CONFIG.WIDTH / 2 + (i - 1) * 58, my + 104, 24, i < d.stars);
+        Art.drawStar(ctx, CONFIG.WIDTH / 2 + (i - 1) * 56, my + 94, 22, i < d.stars);
+      }
+
+      // 阅兵使/无尽过关故事台词牌
+      if (d.storyQuote) {
+        Art.roundRect(ctx, mx + 20, my + 128, mw - 40, 42, 8);
+        ctx.fillStyle = '#1D120A';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#E0BA6C';
+        ctx.stroke();
+        ctx.fillStyle = '#FFE799';
+        ctx.font = 'bold 16px "Noto Serif SC", "Microsoft YaHei", serif';
+        ctx.fillText(d.storyQuote, CONFIG.WIDTH / 2, my + 149);
       }
 
       // 官阶牌
-      Art.drawBronzePanel(ctx, mx + 22, my + 146, mw - 44, 72, {
+      Art.drawBronzePanel(ctx, mx + 22, my + 182, mw - 44, 68, {
         radius: 8,
         fill: '#374032',
         border: CONFIG.COLORS.bronzeGold,
@@ -3319,7 +3551,7 @@
       });
       ctx.fillStyle = '#FFE4A3';
       ctx.font = 'bold 19px "Noto Serif SC", serif';
-      ctx.fillText(`官阶：${this.save.rank}${d.promoted ? '  【晋升！】' : ''}`, CONFIG.WIDTH / 2, my + 170);
+      ctx.fillText(`官阶：${this.save.rank}${d.promoted ? '  【晋升！】' : ''}`, CONFIG.WIDTH / 2, my + 204);
 
       const nextRank = Storage.getNextRankInfo(this.save.totalStars);
       ctx.fillStyle = CONFIG.COLORS.textLight;
@@ -3327,7 +3559,7 @@
       const starDesc = nextRank
         ? `累计星数：${this.save.totalStars} ★（距「${nextRank.title}」还差 ${nextRank.stars - this.save.totalStars} ★）`
         : `累计星数：${this.save.totalStars} ★（已臻大秦最高将衔）`;
-      ctx.fillText(starDesc, CONFIG.WIDTH / 2, my + 198);
+      ctx.fillText(starDesc, CONFIG.WIDTH / 2, my + 231);
 
       // 战绩与军功明细
       const rows = [
@@ -3338,7 +3570,7 @@
         ['星级奖励军功', `${d.stars}星 = +${d.starMerit} 军功`]
       ];
 
-      let ry = my + 248;
+      let ry = my + 278;
       for (const [k, v] of rows) {
         ctx.textAlign = 'left';
         ctx.fillStyle = CONFIG.COLORS.textMuted;
@@ -3348,11 +3580,11 @@
         ctx.fillStyle = CONFIG.COLORS.textLight;
         ctx.font = 'bold 14px "PingFang SC", sans-serif';
         ctx.fillText(v, mx + mw - 28, ry);
-        ry += 34;
+        ry += 32;
       }
 
       // 军功总计条
-      Art.roundRect(ctx, mx + 22, ry + 2, mw - 44, 44, 8);
+      Art.roundRect(ctx, mx + 22, ry + 4, mw - 44, 42, 8);
       ctx.fillStyle = '#4B2F1B';
       ctx.fill();
       ctx.lineWidth = 1.5;
@@ -3361,21 +3593,21 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FFE08E';
       ctx.font = 'bold 18px "PingFang SC", sans-serif';
-      ctx.fillText(`共获军功 +${d.totalMeritGain}   （现有 ${this.save.merit}）`, CONFIG.WIDTH / 2, ry + 25);
+      ctx.fillText(`共获军功 +${d.totalMeritGain}   （现有 ${this.save.merit}）`, CONFIG.WIDTH / 2, ry + 26);
 
       // 按钮区
       const nextDay = d.day + 1;
-      Art.drawButton(ctx, mx + 26, my + 482, mw - 52, 62, nextDay > 10 ? `进入无尽第 ${nextDay} 天` : `进入第 ${nextDay} 天`, {
+      Art.drawButton(ctx, mx + 26, my + 538, mw - 52, 60, nextDay > 10 ? `进入无尽第 ${nextDay} 天` : `进入第 ${nextDay} 天`, {
         style: 'primary',
         fontSize: 22,
         pressed: this.pressedId === 'btn_next_day'
       });
-      this._regHit('btn_next_day', mx + 26, my + 482, mw - 52, 62, () => {
+      this._regHit('btn_next_day', mx + 26, my + 538, mw - 52, 60, () => {
         AudioFX.playClick();
         this.startLevel(nextDay);
       });
 
-      const subY = my + 560;
+      const subY = my + 614;
       Art.drawButton(ctx, mx + 26, subY, 140, 52, '军营升级', {
         style: 'bronze',
         fontSize: 17,
@@ -3407,7 +3639,7 @@
       ctx.fillStyle = 'rgba(16, 9, 4, 0.76)';
       ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
-      const mx = 26, my = 186, mw = 338, mh = 452;
+      const mx = 26, my = 166, mw = 338, mh = 486;
       Art.drawBronzePanel(ctx, mx, my, mw, mh, {
         radius: 14,
         fill: '#2E1B13',
@@ -3419,13 +3651,22 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#FF9C7B';
       ctx.font = 'bold 28px "Noto Serif SC", serif';
-      ctx.fillText('时辰已到 · 阵型未成', CONFIG.WIDTH / 2, my + 56);
+      ctx.fillText('时辰已到 · 阵型未成', CONFIG.WIDTH / 2, my + 52);
 
-      ctx.fillStyle = CONFIG.COLORS.textMuted;
-      ctx.font = '15px "PingFang SC", sans-serif';
-      ctx.fillText('阅兵鼓响，尚有空位未补全，请整顿再战', CONFIG.WIDTH / 2, my + 98);
+      // 失败故事台词牌
+      if (d.storyQuote) {
+        Art.roundRect(ctx, mx + 18, my + 86, mw - 36, 44, 8);
+        ctx.fillStyle = '#1D110A';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#E07B56';
+        ctx.stroke();
+        ctx.fillStyle = '#FFE4A3';
+        ctx.font = 'bold 16px "Noto Serif SC", "Microsoft YaHei", serif';
+        ctx.fillText(d.storyQuote, CONFIG.WIDTH / 2, my + 108);
+      }
 
-      Art.roundRect(ctx, mx + 26, my + 128, mw - 52, 118, 8);
+      Art.roundRect(ctx, mx + 26, my + 148, mw - 52, 118, 8);
       ctx.fillStyle = '#22140D';
       ctx.fill();
       ctx.lineWidth = 1.5;
@@ -3434,41 +3675,41 @@
 
       ctx.fillStyle = CONFIG.COLORS.textLight;
       ctx.font = 'bold 16px "PingFang SC", sans-serif';
-      ctx.fillText(`第 ${d.day} 天进度：已列 ${d.filled} / ${d.total} 尊`, CONFIG.WIDTH / 2, my + 158);
+      ctx.fillText(`第 ${d.day} 天进度：已列 ${d.filled} / ${d.total} 尊`, CONFIG.WIDTH / 2, my + 178);
       ctx.fillStyle = '#FFE099';
-      ctx.fillText(`本局得分：${d.score} 分${d.targetScore ? `（目标 ${d.targetScore}）` : ''}`, CONFIG.WIDTH / 2, my + 190);
+      ctx.fillText(`本局得分：${d.score} 分${d.targetScore ? `（目标 ${d.targetScore}）` : ''}`, CONFIG.WIDTH / 2, my + 210);
       ctx.fillStyle = CONFIG.COLORS.bronzeLight;
       ctx.font = '14px "PingFang SC", sans-serif';
-      ctx.fillText(`当前官阶：${this.save.rank}  ·  现有军功：${this.save.merit}`, CONFIG.WIDTH / 2, my + 222);
+      ctx.fillText(`当前官阶：${this.save.rank}  ·  现有军功：${this.save.merit}`, CONFIG.WIDTH / 2, my + 242);
 
-      Art.drawButton(ctx, mx + 28, my + 276, mw - 56, 66, '重来本关', {
+      Art.drawButton(ctx, mx + 28, my + 294, mw - 56, 66, '重来本关', {
         style: 'primary',
         fontSize: 23,
         pressed: this.pressedId === 'btn_defeat_retry'
       });
-      this._regHit('btn_defeat_retry', mx + 28, my + 276, mw - 56, 66, () => {
+      this._regHit('btn_defeat_retry', mx + 28, my + 294, mw - 56, 66, () => {
         AudioFX.playClick();
         this.startLevel(d.day);
       });
 
-      Art.drawButton(ctx, mx + 28, my + 362, 134, 52, '军营升级', {
+      Art.drawButton(ctx, mx + 28, my + 382, 134, 52, '军营升级', {
         style: 'bronze',
         fontSize: 17,
         badgeDot: this.canAffordAnyUpgrade(),
         pressed: this.pressedId === 'btn_defeat_shop'
       });
-      this._regHit('btn_defeat_shop', mx + 28, my + 362, 134, 52, () => {
+      this._regHit('btn_defeat_shop', mx + 28, my + 382, 134, 52, () => {
         AudioFX.playClick();
         this.prevScreen = 'defeat';
         this.screen = 'shop';
       });
 
-      Art.drawButton(ctx, mx + 176, my + 362, 134, 52, '返回标题', {
+      Art.drawButton(ctx, mx + 176, my + 382, 134, 52, '返回标题', {
         style: 'bronze',
         fontSize: 17,
         pressed: this.pressedId === 'btn_defeat_home'
       });
-      this._regHit('btn_defeat_home', mx + 176, my + 362, 134, 52, () => {
+      this._regHit('btn_defeat_home', mx + 176, my + 382, 134, 52, () => {
         AudioFX.playClick();
         this.screen = 'title';
       });
